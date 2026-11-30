@@ -70,8 +70,9 @@ body {
   border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
   font-family: inherit;
   cursor: pointer;
   transition:

@@ -113,7 +113,7 @@ export function templateExplainLink(check: LinkCheck): string {
 /** Explain a token scan: AI when available, template otherwise. */
 export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
   const prompt =
-    `Explain this Solana token check in simple English anyone can follow, ` +
+    `Answer in English only. Explain this Solana token check in simple English anyone can follow, ` +
     `in at most 5 short sentences. Token ${scan.name} (${scan.symbol}), score ${scan.score}/100, ` +
     `verdict ${scan.verdict}. Reasons: ${scan.reasons.join(' ')}`;
   const ai = await explainWithAI(prompt);
@@ -124,7 +124,7 @@ export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
 /** Explain a link check: AI when available, template otherwise. */
 export async function explainLink(check: LinkCheck): Promise<AIExplanation> {
   const prompt =
-    `Explain this link check in simple English anyone can follow, ` +
+    `Answer in English only. Explain this link check in simple English anyone can follow, ` +
     `in at most 4 short sentences. Domain ${check.host}, verdict ${check.verdict}, ` +
     `findings: ${check.flags.map((f) => f.detail).join(' ')}`;
   const ai = await explainWithAI(prompt);
