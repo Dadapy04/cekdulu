@@ -1,15 +1,18 @@
-// CekDulu AI proxy — Cloudflare Worker (free tier).
-// Menjembatani aplikasi CekDulu ke Cloudflare Workers AI, supaya tidak
-// ada API key di bundle publik dan tidak bergantung ke gateway eksternal.
+// CheckFirst AI proxy — Cloudflare Worker (free tier).
+// Bridges the CheckFirst app to Cloudflare Workers AI so there is no API
+// key in the public bundle and no dependency on an external gateway.
 // Route: POST /  { prompt }  ->  { text }
-// Model: @cf/meta/llama-3.2-3b-instruct via binding `AI` (Workers AI,
-// free tier 10.000 neurons/hari — cukup untuk demo hackathon).
-// (Llama 3.1 8B + fp8 dideprecate Mei/Nov 2026, gpt-oss-20b balas kosong
-// karena reasoning token memakan budget, glm-4.7-flash tidak dikenal API —
-// 3.2-3b-instruct yang terbukti jalan live 29 Nov 2026.)
-// Batasan: prompt maks 2000 karakter, balasan maks 400 token,
-// rate limit 30 req/menit per IP. Selain itu balas 4xx/502 jujur —
-// aplikasi sudah punya fallback template, jadi demo tidak pernah mati.
+// Model: @cf/meta/llama-3.2-3b-instruct via the `AI` binding (Workers AI,
+// free tier 10,000 neurons/day — enough for a hackathon demo).
+// (Llama 3.1 8B + fp8 was deprecated May/Nov 2026, gpt-oss-20b replied
+// empty because reasoning tokens ate the budget, glm-4.7-flash was unknown
+// to the API — 3.2-3b-instruct is what was verified live on 29 Nov 2026.)
+// Limits: prompt max 2000 characters, reply max 400 tokens, rate limit
+// 30 req/min per IP. Everything else answers 4xx/502 honestly — the app
+// has a template fallback, so the demo never dies.
+// The system message is English, so answers come back in English.
+//
+// Deploy after editing: python3 worker/deploy-cekdulu-ai.py deploy <account_id>
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -72,26 +75,26 @@ export default {
       return new Response(null, { status: 204, headers: CORS });
     }
     if (request.method !== "POST" || new URL(request.url).pathname !== "/") {
-      return json({ error: "CekDulu AI proxy: POST / with { prompt }" }, 404);
+      return json({ error: "CheckFirst AI proxy: POST / with { prompt }" }, 404);
     }
     if (rateLimited(clientIp(request))) {
-      return json({ error: "CekDulu AI proxy: rate limit exceeded, try again shortly" }, 429);
+      return json({ error: "CheckFirst AI proxy: rate limit exceeded, try again shortly" }, 429);
     }
     let body;
     try {
       body = await request.json();
     } catch {
-      return json({ error: "CekDulu AI proxy: invalid JSON body" }, 400);
+      return json({ error: "CheckFirst AI proxy: invalid JSON body" }, 400);
     }
     const prompt = body?.prompt;
     if (typeof prompt !== "string" || prompt.trim() === "") {
-      return json({ error: "CekDulu AI proxy: prompt must be a non-empty string" }, 400);
+      return json({ error: "CheckFirst AI proxy: prompt must be a non-empty string" }, 400);
     }
     if (prompt.length > MAX_PROMPT_CHARS) {
-      return json({ error: "CekDulu AI proxy: prompt too long (max 2000 chars)" }, 400);
+      return json({ error: "CheckFirst AI proxy: prompt too long (max 2000 chars)" }, 400);
     }
     if (!env.AI) {
-      return json({ error: "CekDulu AI proxy: Workers AI binding not configured" }, 500);
+      return json({ error: "CheckFirst AI proxy: Workers AI binding not configured" }, 500);
     }
     try {
       const out = await env.AI.run(MODEL, {
@@ -99,9 +102,9 @@ export default {
           {
             role: "system",
             content:
-              "Kamu adalah asisten yang menjelaskan risiko kripto dengan Bahasa Indonesia yang sederhana dan jujur. " +
-              "Jawab singkat, maksimal 5 kalimat pendek. Jangan memberi nasihat finansial dan jangan mengarang angka — " +
-              "hanya pakai informasi yang diberikan di pertanyaan.",
+              "You explain crypto risk in simple, honest English. " +
+              "Answer briefly, in at most 5 short sentences. Do not give financial advice and do not invent numbers — " +
+              "use only the information given in the question.",
           },
           { role: "user", content: prompt },
         ],
@@ -109,11 +112,11 @@ export default {
       });
       const text = typeof out?.response === "string" ? out.response.trim() : "";
       if (text === "") {
-        return json({ error: "CekDulu AI proxy: empty model response" }, 502);
+        return json({ error: "CheckFirst AI proxy: empty model response" }, 502);
       }
       return json({ text });
     } catch (e) {
-      return json({ error: `CekDulu AI proxy: model call failed (${e?.message ?? "unknown"})` }, 502);
+      return json({ error: `CheckFirst AI proxy: model call failed (${e?.message ?? "unknown"})` }, 502);
     }
   },
 };

@@ -59,6 +59,12 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
   When the proxy is unreachable, the app uses its built-in template explanation
   and **labels it clearly as "Template"** (not AI).
 - Prompts are written in English, so AI explanations come back in English.
+- The Worker's system message is English too (`worker/cekdulu-ai.js`), so the
+  answer language no longer depends on the model. Editing that file changes
+  nothing until the Worker is redeployed:
+  `python3 worker/deploy-cekdulu-ai.py deploy <account_id>`
+  (`WORKER_SRC` at the top of that script is a local path — adjust it to where
+  the repository lives).
 - Verified live: the BONK explanation (79 Caution) and the
   `airdrop-solana-free.xyz` link (Caution) both returned HTTP 200 with real text.
 - Lessons: (1) a Worker created through the API has its workers.dev URL off by
