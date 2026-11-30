@@ -1,0 +1,1 @@
+Keeps the folder in git; Vite copies everything in public/ to the site root.
