@@ -34,8 +34,10 @@ export default function App() {
         {TABS.map((t) => (
           <button
             key={t.id}
+            id={`tab-${t.id}`}
             role="tab"
             aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
             className={tab === t.id ? 'active' : ''}
             onClick={() => setTab(t.id)}
           >
@@ -44,20 +46,43 @@ export default function App() {
         ))}
       </nav>
 
+      {/*
+        Every panel stays mounted: a check result and a generated script
+        survive switching tabs, so the demo never loses a scan.
+      */}
       <main>
-        {tab === 'token' && (
+        <section
+          role="tabpanel"
+          id="panel-token"
+          aria-labelledby="tab-token"
+          hidden={tab !== 'token'}
+        >
           <TokenTab
             onResult={(scan) => setLastCheck({ kind: 'token', scan })}
             onMakeContent={() => setTab('content')}
           />
-        )}
-        {tab === 'link' && (
+        </section>
+
+        <section
+          role="tabpanel"
+          id="panel-link"
+          aria-labelledby="tab-link"
+          hidden={tab !== 'link'}
+        >
           <LinkTab
             onResult={(check) => setLastCheck({ kind: 'link', check })}
             onMakeContent={() => setTab('content')}
           />
-        )}
-        {tab === 'content' && <ContentTab lastCheck={lastCheck} />}
+        </section>
+
+        <section
+          role="tabpanel"
+          id="panel-content"
+          aria-labelledby="tab-content"
+          hidden={tab !== 'content'}
+        >
+          <ContentTab lastCheck={lastCheck} />
+        </section>
       </main>
 
       <footer className="footer">

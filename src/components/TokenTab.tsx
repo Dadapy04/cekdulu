@@ -6,8 +6,46 @@ import { fmtPct, fmtUsd } from '../lib/format';
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
 
+const DEX_LABELS: Record<string, string> = {
+  raydium: 'Raydium',
+  raydiumcpmm: 'Raydium CPMM',
+  'raydium-cpmm': 'Raydium CPMM',
+  pumpswap: 'PumpSwap',
+  pumpfun: 'Pump.fun',
+  moonshot: 'Moonshot',
+  orca: 'Orca',
+  meteora: 'Meteora',
+  'meteora-dlmm': 'Meteora DLMM',
+  fluxbeam: 'Fluxbeam',
+  lifinity: 'Lifinity',
+};
+
+function dexLabel(id: string): string {
+  return DEX_LABELS[id] ?? id;
+}
+
 function verdictClass(v: Verdict): string {
   return v === 'Safe' ? 'safe' : v === 'Caution' ? 'caution' : 'risk';
+}
+
+/** Turn transport-level failures into an explanation a user can act on.
+ *  Validation messages from scan.ts are already plain English and pass
+ *  through untouched. */
+function friendlyError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : '';
+  if (/429|rate limit|too many/i.test(msg)) {
+    return 'The data source is rate-limiting requests right now. Wait a few seconds and try again.';
+  }
+  if (/abort|timeout|timed out/i.test(msg)) {
+    return 'The on-chain data source took too long to answer. Check your connection and try again.';
+  }
+  if (/HTTP 5\d\d/.test(msg)) {
+    return 'The data source returned a server error. Try again in a moment.';
+  }
+  if (/failed to fetch|networkerror|network error/i.test(msg)) {
+    return 'Could not reach the data source. Check your connection and try again.';
+  }
+  return msg !== '' ? msg : 'Check failed. Please try again.';
 }
 
 function ScoreRing({ score, verdict }: { score: number; verdict: Verdict }) {
@@ -66,12 +104,17 @@ export default function TokenTab({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emptyHint, setEmptyHint] = useState(false);
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
 
   async function run(value: string) {
     const v = value.trim();
-    if (v === '') return;
+    if (v === '') {
+      setEmptyHint(true);
+      return;
+    }
+    setEmptyHint(false);
     setLoading(true);
     setError(null);
     setScan(null);
@@ -83,7 +126,7 @@ export default function TokenTab({
       const exp = await explainToken(result);
       setExplanation(exp);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check failed. Please try again.');
+      setError(friendlyError(err));
     } finally {
       setLoading(false);
     }
@@ -102,7 +145,10 @@ export default function TokenTab({
           id="mint-input"
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (emptyHint) setEmptyHint(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') void run(input);
           }}
@@ -122,12 +168,19 @@ export default function TokenTab({
             Try: PYUSD
           </button>
         </div>
+        {emptyHint && (
+          <p className="warn-hint">Paste a mint address or a token link first.</p>
+        )}
         {error != null && <div className="error">{error}</div>}
-        {loading && <p className="loading">Fetching on-chain data… (mint, holders, liquidity, market)</p>}
+        {loading && (
+          <p className="loading" role="status">
+            Fetching on-chain data… (mint, holders, liquidity, market)
+          </p>
+        )}
       </div>
 
       {scan != null && (
-        <div className="card">
+        <div className="card" aria-live="polite">
           <div className="score-wrap">
             <ScoreRing score={scan.score} verdict={scan.verdict} />
             <div className="score-meta">
@@ -206,6 +259,13 @@ export default function TokenTab({
                 Pool vaults, burned tokens, and verified exchange wallets are excluded
                 from the top-10 count.
               </p>
+              {scan.dexId != null && !scan.excluded.poolChecked && (
+                <p className="warn-hint">
+                  Pool vault not derived for {dexLabel(scan.dexId)} yet — the top-10 count
+                  can still include the pool&apos;s own vault, so concentration may look
+                  higher than it is.
+                </p>
+              )}
             </>
           )}
 
@@ -240,6 +300,12 @@ export default function TokenTab({
 
           <p className="hint" style={{ marginTop: 12 }}>
             Mint: <span className="mono">{scan.mint}</span>
+            {scan.dexId != null && <> · {dexLabel(scan.dexId)} pair</>}
+            {' · Checked '}
+            {new Date(scan.scannedAt).toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
             {scan.dexUrl != null && (
               <>
                 {' · '}

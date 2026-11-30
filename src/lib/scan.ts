@@ -41,6 +41,7 @@ export interface TokenScan {
   liquidityUsd: number | null;
   volume24hUsd: number | null;
   pairAgeDays: number | null;
+  dexId: string | null;
   score: number;
   verdict: Verdict;
   capped: boolean;
@@ -439,6 +440,7 @@ export async function scanToken(input: string): Promise<TokenScan> {
     liquidityUsd: pair?.liquidityUsd ?? null,
     volume24hUsd: pair?.volume24hUsd ?? null,
     pairAgeDays,
+    dexId: pair?.dexId ?? null,
     score,
     verdict,
     capped,

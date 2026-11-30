@@ -218,6 +218,12 @@ select:focus {
   margin-top: 12px;
 }
 
+.warn-hint {
+  color: var(--amber);
+  font-size: 13.5px;
+  margin: 10px 0 0;
+}
+
 .score-wrap {
   display: flex;
   align-items: center;

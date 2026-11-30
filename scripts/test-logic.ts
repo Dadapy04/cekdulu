@@ -1,0 +1,129 @@
+// Offline self-test for the pure logic behind CheckFirst (no network).
+//
+// Unlike scripts/test-scan.ts — which reads live chain state and only
+// prints what it saw — these checks are deterministic: the Shorts
+// generator must always land in its 80-95 word band with the hook
+// first and the loop last, and the link heuristics must keep giving
+// the same verdict for the same address. A failure exits non-zero so
+// CI stops before publishing.
+
+import { checkLink } from '../src/lib/linkcheck';
+import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
+
+let failures = 0;
+
+function check(name: string, ok: boolean, detail = ''): void {
+  if (ok) {
+    console.log(`ok   ${name}`);
+  } else {
+    failures++;
+    console.log(`FAIL ${name}${detail !== '' ? ` — ${detail}` : ''}`);
+  }
+}
+
+// ---------- Link heuristics ----------
+
+const LINK_CASES: { input: string; verdict: string }[] = [
+  { input: 'https://solana.com', verdict: 'Safe' },
+  { input: 'https://github.com/solana-labs', verdict: 'Safe' },
+  { input: 'https://pump.fun/coin/abc', verdict: 'Safe' },
+  { input: 'https://bit.ly/claim-now', verdict: 'Caution' },
+  { input: 'https://airdrop-solana-free.xyz/claim', verdict: 'Caution' },
+  { input: 'http://192.168.1.10/login', verdict: 'High Risk' },
+  { input: 'https://phantom-wallet-verify.top/seed', verdict: 'High Risk' },
+  { input: '[solana.com](https://scammer.xyz)', verdict: 'High Risk' },
+];
+
+for (const c of LINK_CASES) {
+  try {
+    const result = checkLink(c.input);
+    check(
+      `link ${c.input} → ${c.verdict}`,
+      result.verdict === c.verdict,
+      `got ${result.verdict} (risk ${result.riskScore})`,
+    );
+  } catch (err) {
+    check(`link ${c.input} → ${c.verdict}`, false, err instanceof Error ? err.message : String(err));
+  }
+}
+
+try {
+  checkLink('not a link at all');
+  check('garbage input is rejected', false, 'no error thrown');
+} catch {
+  check('garbage input is rejected', true);
+}
+
+// ---------- Shorts script generator ----------
+
+const TOKEN_REASONS = [
+  'The top-10 holders own 42.3% of supply — distribution is fairly concentrated.',
+  'Pool liquidity $12,345,678 — still thin for a token this busy.',
+  '24h volume is still low — the market is not trading much yet.',
+  'Mint authority is still active — the developer can mint new tokens at any time.',
+  'Freeze authority is still active — holder balances can be frozen by the developer.',
+  'This is a Token-2022 token with risky extensions: Transfer Fee (−10 points).',
+];
+
+const LINK_REASONS = [
+  'The domain ends in .xyz — this extension is often used by scam sites because it is cheap and easy to get.',
+  'The domain contains "solana" but is not that brand\'s official domain — watch out for impersonation.',
+  'The address has too many subdomains — often used to disguise the real domain.',
+  'The link goes straight to an IP address instead of a domain name — real sites almost never do that.',
+  'The connection is not encrypted — anything you send can be intercepted.',
+  'The domain uses many hyphens — a common pattern in lookalike domains.',
+];
+
+const VERDICTS = ['Safe', 'Caution', 'High Risk'];
+const REASON_COUNTS = [0, 2, 6];
+
+for (const verdict of VERDICTS) {
+  for (const count of REASON_COUNTS) {
+    for (const kind of ['token', 'link'] as const) {
+      const pool = kind === 'token' ? TOKEN_REASONS : LINK_REASONS;
+      const input: ScriptInput = {
+        kind,
+        title: kind === 'token' ? 'BONK (BONK)' : 'airdrop-solana-free.xyz',
+        verdict,
+        score: kind === 'token' ? 42 : 35,
+        reasons: pool.slice(0, count),
+      };
+      const built = buildShortsScript(input);
+      const label = `${kind}/${verdict}/${count} reasons`;
+      check(
+        `${label} lands in 80-95 words`,
+        built.wordCount >= 80 && built.wordCount <= 95,
+        `${built.wordCount} words`,
+      );
+      check(
+        `${label} ends on the loop`,
+        built.script.trimEnd().endsWith('Check first, trust later.'),
+        built.script.slice(-60),
+      );
+      check(`${label} has hashtags`, built.hashtags.length > 0 && built.hashtags.includes('#CheckFirst'));
+    }
+  }
+}
+
+// Manual mode: no score, no reasons at all.
+for (const verdict of VERDICTS) {
+  const built = buildShortsScript({
+    kind: 'token',
+    title: 'Habibi (HABIBI)',
+    verdict,
+    reasons: [],
+  });
+  check(
+    `manual/${verdict} lands in 80-95 words`,
+    built.wordCount >= 80 && built.wordCount <= 95,
+    `${built.wordCount} words`,
+  );
+}
+
+console.log('');
+if (failures === 0) {
+  console.log('All logic checks passed.');
+} else {
+  console.log(`${failures} logic check(s) FAILED.`);
+  process.exitCode = 1;
+}

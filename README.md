@@ -83,13 +83,16 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # tsc -b && vite build (must pass clean)
+npm run test-logic # offline: link verdicts + Shorts script word band (no network)
 npm run test-scan  # live scan BONK (~79-81) + PYUSD (0), prints the scores
 ```
 
 ## Deploy
 
 Every push to `main` builds the app and publishes it to the `gh-pages` branch
-through GitHub Actions (`.github/workflows/deploy.yml`). The live demo is
+through GitHub Actions (`.github/workflows/deploy.yml`). The workflow runs
+`npm run test-logic` first and stops there if a check fails, so a broken script
+generator or link heuristic never reaches the live demo. The live demo is
 <https://dadapy04.github.io/cekdulu/>.
 
 `vite.config.ts` keeps `base: '/cekdulu/'` because the repository is still named
@@ -107,8 +110,9 @@ through GitHub Actions (`.github/workflows/deploy.yml`). The live demo is
       developers/independent builders); Yukka's student status is unconfirmed.
       If he is not a student, this project moves to another hackathon (e.g. Pi
       Next, deadline 6 Jan 2027, free theme).
-- [ ] Orca/Meteora pool vaults are not derived yet (v1 covers Raydium +
-      PumpSwap only); Orca/Meteora tokens show a note that the vault is
-      unverified.
+- [x] Orca/Meteora pool vaults are still not derived (v1 covers Raydium +
+      PumpSwap only) — but the UI now says so: when the pool vault could not be
+      verified, the result warns that the top-10 count may include the pool's
+      own vault. The DEX of the chosen pair is shown too.
 - [ ] Bundle/dev-wallet check (as in RugRadar) is not built — deliberately out
       of scope for v1.

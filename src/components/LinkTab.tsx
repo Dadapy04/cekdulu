@@ -2,8 +2,24 @@ import { useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
 
+const FAKE_AIRDROP = 'https://airdrop-solana-free.xyz/claim';
+const SAFE_SITE = 'https://solana.com';
+
 function verdictClass(v: LinkCheck['verdict']): string {
   return v === 'Safe' ? 'safe' : v === 'Caution' ? 'caution' : 'risk';
+}
+
+/** Turn transport-level failures into something the user can act on.
+ *  Validation messages from linkcheck.ts pass through untouched. */
+function friendlyError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : '';
+  if (/429|rate limit|too many/i.test(msg)) {
+    return 'The data source is rate-limiting requests right now. Wait a few seconds and try again.';
+  }
+  if (/failed to fetch|networkerror|network error/i.test(msg)) {
+    return 'Could not reach the AI proxy. The address check itself still works — try again.';
+  }
+  return msg !== '' ? msg : 'Check failed. Please try again.';
 }
 
 export default function LinkTab({
@@ -14,13 +30,20 @@ export default function LinkTab({
   onMakeContent: () => void;
 }) {
   const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emptyHint, setEmptyHint] = useState(false);
   const [check, setCheck] = useState<LinkCheck | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
 
-  async function run() {
-    const v = input.trim();
-    if (v === '') return;
+  async function run(value?: string) {
+    const v = (value ?? input).trim();
+    if (v === '') {
+      setEmptyHint(true);
+      return;
+    }
+    setEmptyHint(false);
+    setLoading(true);
     setError(null);
     setCheck(null);
     setExplanation(null);
@@ -31,7 +54,9 @@ export default function LinkTab({
       const exp = await explainLink(result);
       setExplanation(exp);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check failed. Please try again.');
+      setError(friendlyError(err));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -48,15 +73,27 @@ export default function LinkTab({
         <textarea
           id="link-input"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (emptyHint) setEmptyHint(false);
+          }}
           placeholder="Example: https://airdrop-solana-free.xyz/claim"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
         />
-        <button className="btn" onClick={() => void run()}>
-          Check Link
+        <button className="btn" disabled={loading} onClick={() => void run()}>
+          {loading ? 'Checking…' : 'Check Link'}
         </button>
+        <div className="btn-row">
+          <button className="btn secondary" disabled={loading} onClick={() => void run(FAKE_AIRDROP)}>
+            Try: fake airdrop
+          </button>
+          <button className="btn secondary" disabled={loading} onClick={() => void run(SAFE_SITE)}>
+            Try: solana.com
+          </button>
+        </div>
+        {emptyHint && <p className="warn-hint">Paste a link first.</p>}
         {error != null && <div className="error">{error}</div>}
         <p className="hint" style={{ marginTop: 10 }}>
           Tip: if the link came from a chat or DM, also paste the display text shown with
@@ -66,7 +103,7 @@ export default function LinkTab({
       </div>
 
       {check != null && (
-        <div className="card">
+        <div className="card" aria-live="polite">
           <div className="score-meta">
             <div className="name" style={{ wordBreak: 'break-all' }}>
               {check.host}
@@ -105,7 +142,7 @@ export default function LinkTab({
             </>
           )}
 
-          {explanation != null && (
+          {explanation != null ? (
             <>
               <h3>
                 Explanation{' '}
@@ -115,7 +152,22 @@ export default function LinkTab({
               </h3>
               <p className="explain">{explanation.text}</p>
             </>
+          ) : (
+            loading && (
+              <p className="loading" role="status">
+                Writing the explanation…
+              </p>
+            )
           )}
+
+          <p className="hint" style={{ marginTop: 12 }}>
+            Checked{' '}
+            {new Date(check.checkedAt).toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}{' '}
+            · the page behind the link is never opened.
+          </p>
 
           <button className="btn" onClick={onMakeContent}>
             Make Content →

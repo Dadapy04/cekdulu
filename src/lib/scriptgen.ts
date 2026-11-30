@@ -98,44 +98,58 @@ const FILLERS_LINK = [
   'If someone rushes you and pushes you to click right now, that is a reason to stop.',
 ];
 
+const GENERIC_CLOSER =
+  'Check first, trust later — because online, what looks convincing is not always safe.';
+
+const MIN_WORDS = 80;
+const MAX_WORDS = 95;
+
+/** Drop the longest optional middle sentence until the script fits. The
+ *  hook (first segment), the result sentence and the loop (last segment)
+ *  are never dropped, so a script always keeps its shape. */
+function trimTo(segments: string[], max: number, keepHead: number): string[] {
+  const out = [...segments];
+  let guard = 0;
+  while (countWords(out.join(' ')) > max && out.length > keepHead + 1 && guard < 12) {
+    let longest = keepHead;
+    for (let i = keepHead; i < out.length - 1; i++) {
+      if (out[i].length > out[longest].length) longest = i;
+    }
+    out.splice(longest, 1);
+    guard++;
+  }
+  return out;
+}
+
+/** Add filler sentences before the loop until the script reaches the
+ *  band — but never past `max`, so padding cannot undo a trim. */
+function padTo(segments: string[], fillers: string[], min: number, max: number): string[] {
+  const out = [...segments];
+  for (const filler of fillers) {
+    if (countWords(out.join(' ')) >= min) break;
+    const candidate = [...out.slice(0, -1), filler, out[out.length - 1]];
+    if (countWords(candidate.join(' ')) <= max) out.splice(out.length - 1, 0, filler);
+  }
+  return out;
+}
+
 /** Build a hook-first, loop-ending Shorts script in the 80–95 word band. */
 export function buildShortsScript(input: ScriptInput): ShortsScript {
   const hook = hookFor(input);
   const body = bodyFor(input);
   const loop = loopFor(input);
-  const fillers = input.kind === 'token' ? FILLERS_TOKEN : FILLERS_LINK;
+  const fillers = [...(input.kind === 'token' ? FILLERS_TOKEN : FILLERS_LINK), GENERIC_CLOSER];
 
-  // Start with hook + body + loop; pad with fillers to reach 80 words,
-  // then trim optional body sentences if we overshoot 95.
-  const segments: string[] = [hook, ...body, loop];
-  let script = segments.join(' ');
-  let fillerIdx = 0;
-  while (countWords(script) < 80 && fillerIdx < fillers.length) {
-    segments.splice(segments.length - 1, 0, fillers[fillerIdx]);
-    fillerIdx++;
-    script = segments.join(' ');
-  }
-  // If still short (very thin input), append the generic closer.
-  if (countWords(script) < 80) {
-    segments.splice(
-      segments.length - 1,
-      0,
-      'Check first, trust later — because online, what looks convincing is not always safe.',
-    );
-    script = segments.join(' ');
-  }
-  // Trim: drop middle body sentences (never the hook or the loop).
-  let guard = 0;
-  while (countWords(script) > 95 && segments.length > 3 && guard < 10) {
-    // Remove the longest middle segment.
-    let longest = 1;
-    for (let i = 1; i < segments.length - 1; i++) {
-      if (segments[i].length > segments[longest].length) longest = i;
-    }
-    segments.splice(longest, 1);
-    script = segments.join(' ');
-    guard++;
-  }
+  // hook + result sentence are protected, then the optional sentences,
+  // then the loop. Trim first (long reason lists can overshoot hard),
+  // then pad back up to the band — otherwise a trim left short scripts
+  // stranded below 80 words.
+  const keepHead = 2;
+  let segments: string[] = [hook, ...body, loop];
+  segments = trimTo(segments, MAX_WORDS, keepHead);
+  segments = padTo(segments, fillers, MIN_WORDS, MAX_WORDS);
+
+  const script = segments.join(' ');
 
   const tags = [...BASE_TAGS, ...(input.kind === 'token' ? TOKEN_TAGS : LINK_TAGS)];
   if (input.kind === 'token') {

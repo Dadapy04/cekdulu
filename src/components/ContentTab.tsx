@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { buildShortsScript, type ScriptInput, type ShortsScript } from '../lib/scriptgen';
 import type { LastCheck } from '../App';
 
@@ -54,8 +54,15 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
   const [manualTopic, setManualTopic] = useState('');
   const [manualKind, setManualKind] = useState<'token' | 'link'>('token');
   const [manualVerdict, setManualVerdict] = useState('Caution');
+  const [manualOpen, setManualOpen] = useState(false);
 
   const fromCheck = lastCheck != null ? summaryOf(lastCheck) : null;
+
+  // A new check result invalidates a script written from the old one.
+  useEffect(() => {
+    setGenerated(null);
+    setCopied(null);
+  }, [lastCheck]);
 
   function generate(input: ScriptInput) {
     setGenerated(buildShortsScript(input));
@@ -72,9 +79,13 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
           : `${generated.script}\n\n${generated.hashtags.join(' ')}`;
     const ok = await copyText(text);
     setCopied(ok ? kind : null);
+    if (ok) {
+      window.setTimeout(() => setCopied((c) => (c === kind ? null : c)), 2500);
+    }
   }
 
   const inBand = generated != null && generated.wordCount >= 80 && generated.wordCount <= 95;
+  const useCheck = fromCheck != null && !manualOpen;
 
   return (
     <div>
@@ -85,7 +96,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
           80–95 words, ending that loops back to the hook — plus hashtags that fit the context.
         </p>
 
-        {fromCheck != null ? (
+        {useCheck && fromCheck != null ? (
           <>
             <p style={{ margin: '0 0 4px' }}>
               <strong>Source material:</strong> {fromCheck.label}
@@ -93,10 +104,17 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
             <button className="btn" onClick={() => generate(fromCheck.input)}>
               Create Script from Check Result
             </button>
+            <button className="btn secondary" onClick={() => setManualOpen(true)}>
+              Write about something else
+            </button>
           </>
         ) : (
           <>
-            <p className="hint">No check result yet — fill in manually below, or check a token/link first.</p>
+            <p className="hint">
+              {fromCheck != null
+                ? 'Manual mode — write a script about any topic.'
+                : 'No check result yet — fill in manually below, or check a token/link first.'}
+            </p>
             <label htmlFor="manual-topic">Topic</label>
             <input
               id="manual-topic"
@@ -144,12 +162,17 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
             >
               Create Script
             </button>
+            {fromCheck != null && (
+              <button className="btn secondary" onClick={() => setManualOpen(false)}>
+                Use the last check instead
+              </button>
+            )}
           </>
         )}
       </div>
 
       {generated != null && (
-        <div className="card">
+        <div className="card" aria-live="polite">
           <h2>
             Shorts Script{' '}
             <span className={`badge ${inBand ? 'safe' : 'caution'}`}>
