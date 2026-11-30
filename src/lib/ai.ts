@@ -1,11 +1,12 @@
-// AI explanation layer for CekDulu (original code).
+// AI explanation layer for CheckFirst (original code).
 //
 // explainWithAI() POSTs { prompt } to a server-side proxy whose URL
 // comes from VITE_AI_PROXY_URL. The API key lives on the proxy —
 // this bundle never holds a key and never calls an AI API directly.
 // When the proxy is unset or unreachable, a labelled template
 // explanation is returned instead. The UI always shows which one
-// the user is reading.
+// the user is reading. Prompts are English, so explanations come
+// back in English.
 
 import type { TokenScan } from './scan';
 import type { LinkCheck } from './linkcheck';
@@ -50,13 +51,13 @@ export async function explainWithAI(prompt: string): Promise<string | null> {
 }
 
 function verdictLine(score: number, verdict: string): string {
-  if (verdict === 'Aman') {
-    return `Skor ${score}/100 — verdict Aman. Tidak ada sinyal bahaya besar yang terdeteksi pada pemeriksaan ini.`;
+  if (verdict === 'Safe') {
+    return `Score ${score}/100 — verdict Safe. No major red flags were detected in this check.`;
   }
-  if (verdict === 'Waspada') {
-    return `Skor ${score}/100 — verdict Waspada. Ada beberapa hal yang perlu kamu perhatikan sebelum memutuskan.`;
+  if (verdict === 'Caution') {
+    return `Score ${score}/100 — verdict Caution. There are a few things worth looking at before you decide.`;
   }
-  return `Skor ${score}/100 — verdict Berisiko Tinggi. Sinyal bahayanya kuat; jangan buru-buru masuk.`;
+  return `Score ${score}/100 — verdict High Risk. The danger signals are strong — do not rush in.`;
 }
 
 /** Honest template explanation for a token scan. */
@@ -66,20 +67,20 @@ export function templateExplainToken(scan: TokenScan): string {
     `${scan.name} (${scan.symbol}) — ${verdictLine(scan.score, scan.verdict)}`,
   );
   lines.push(
-    `Rinciannya: mint authority ${scan.mintAuthorityRevoked ? 'sudah dicabut (+20)' : 'masih aktif (0)'}; ` +
-      `freeze authority ${scan.freezeAuthorityRevoked ? 'sudah dicabut (+20)' : 'masih aktif (0)'}; ` +
-      `konsentrasi holder ${scan.parts.holders}/30; likuiditas & pasar ${scan.parts.liquidity}/30.`,
+    `The breakdown: mint authority ${scan.mintAuthorityRevoked ? 'revoked (+20)' : 'still active (0)'}; ` +
+      `freeze authority ${scan.freezeAuthorityRevoked ? 'revoked (+20)' : 'still active (0)'}; ` +
+      `holder concentration ${scan.parts.holders}/30; liquidity & market ${scan.parts.liquidity}/30.`,
   );
   if (scan.holdersUnavailable) {
     lines.push(
-      'Catatan: data holder tidak bisa dibaca saat pemeriksaan ini, jadi skor dibatasi maksimal 79. Coba cek ulang beberapa saat lagi untuk angka yang lengkap.',
+      'Note: holder data could not be read during this check, so the score is capped at 79. Check again in a moment for the complete picture.',
     );
   }
   if (scan.reasons.length > 0) {
-    lines.push('Yang paling perlu diperhatikan: ' + scan.reasons[0]);
+    lines.push('The thing to watch most: ' + scan.reasons[0]);
   }
   lines.push(
-    'Ini hasil pemeriksaan otomatis dari data on-chain, bukan nasihat finansial. Selalu cek sendiri sebelum membeli apa pun.',
+    'This is an automated check of on-chain data, not financial advice. Always do your own research before buying anything.',
   );
   return lines.join('\n\n');
 }
@@ -87,24 +88,24 @@ export function templateExplainToken(scan: TokenScan): string {
 /** Honest template explanation for a link check. */
 export function templateExplainLink(check: LinkCheck): string {
   const lines: string[] = [];
-  if (check.verdict === 'Aman') {
+  if (check.verdict === 'Safe') {
     lines.push(
-      `Link ${check.host} tidak menunjukkan ciri-ciri mencurigakan yang umum. Tetap waspada: pemeriksaan ini hanya melihat pola alamatnya, bukan isi halaman di baliknya.`,
+      `The link ${check.host} shows none of the usual suspicious traits. Still be careful: this check only looks at the address pattern, not the page behind it.`,
     );
-  } else if (check.verdict === 'Waspada') {
+  } else if (check.verdict === 'Caution') {
     lines.push(
-      `Link ${check.host} punya ${check.flags.length} ciri yang patut dicurigai. Jangan login atau menghubungkan dompet lewat link ini sebelum kamu yakin sumbernya.`,
+      `The link ${check.host} has ${check.flags.length} traits worth doubting. Do not log in or connect a wallet through it until you are sure where it comes from.`,
     );
   } else {
     lines.push(
-      `Link ${check.host} menunjukkan ciri-ciri penipuan yang kuat (${check.flags.length} temuan). Jangan dibuka, jangan login, jangan hubungkan dompet. Laporkan dan blokir.`,
+      `The link ${check.host} shows strong signs of a scam (${check.flags.length} findings). Do not open it, do not log in, do not connect a wallet. Report it and block it.`,
     );
   }
   if (check.flags.length > 0) {
-    lines.push('Temuan utama: ' + check.flags[0].detail);
+    lines.push('Main finding: ' + check.flags[0].detail);
   }
   lines.push(
-    'Ini pemeriksaan heuristik (pola alamat), bukan verdict dari vendor keamanan. Kalau ragu, ketik sendiri alamat situs resminya di browser.',
+    'This is a heuristic check (address patterns), not a verdict from a security vendor. If in doubt, type the real site address into your browser yourself.',
   );
   return lines.join('\n\n');
 }
@@ -112,9 +113,9 @@ export function templateExplainLink(check: LinkCheck): string {
 /** Explain a token scan: AI when available, template otherwise. */
 export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
   const prompt =
-    `Jelaskan hasil pemeriksaan token Solana berikut dengan bahasa Indonesia yang sederhana, ` +
-    `maksimal 5 kalimat pendek. Token ${scan.name} (${scan.symbol}), skor ${scan.score}/100, ` +
-    `verdict ${scan.verdict}. Alasan: ${scan.reasons.join(' ')}`;
+    `Explain this Solana token check in simple English anyone can follow, ` +
+    `in at most 5 short sentences. Token ${scan.name} (${scan.symbol}), score ${scan.score}/100, ` +
+    `verdict ${scan.verdict}. Reasons: ${scan.reasons.join(' ')}`;
   const ai = await explainWithAI(prompt);
   if (ai != null) return { text: ai, source: 'ai' };
   return { text: templateExplainToken(scan), source: 'template' };
@@ -123,9 +124,9 @@ export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
 /** Explain a link check: AI when available, template otherwise. */
 export async function explainLink(check: LinkCheck): Promise<AIExplanation> {
   const prompt =
-    `Jelaskan hasil pemeriksaan link berikut dengan bahasa Indonesia yang sederhana, ` +
-    `maksimal 4 kalimat pendek. Domain ${check.host}, verdict ${check.verdict}, ` +
-    `temuan: ${check.flags.map((f) => f.detail).join(' ')}`;
+    `Explain this link check in simple English anyone can follow, ` +
+    `in at most 4 short sentences. Domain ${check.host}, verdict ${check.verdict}, ` +
+    `findings: ${check.flags.map((f) => f.detail).join(' ')}`;
   const ai = await explainWithAI(prompt);
   if (ai != null) return { text: ai, source: 'ai' };
   return { text: templateExplainLink(check), source: 'template' };

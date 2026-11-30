@@ -1,4 +1,4 @@
-// Live smoke test for the CekDulu token scan (original code).
+// Live smoke test for the CheckFirst token scan (original code).
 // Scans BONK (expect ~79-81) and PYUSD (expect 0) through the same
 // scanToken() the UI uses, and prints the scores. This script NEVER
 // exits non-zero on score drift — it only prints what it observed,

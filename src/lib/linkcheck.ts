@@ -1,4 +1,4 @@
-// Client-side link heuristics for CekDulu (original code).
+// Client-side link heuristics for CheckFirst (original code).
 //
 // This is a HEURISTIC check — it looks at patterns in the address
 // itself (suspicious TLD, punycode, shortener, IP host, lookalike
@@ -14,7 +14,7 @@ export interface LinkFlag {
 export interface LinkCheck {
   url: string;
   host: string;
-  verdict: 'Aman' | 'Waspada' | 'Berisiko Tinggi';
+  verdict: 'Safe' | 'Caution' | 'High Risk';
   riskScore: number;
   flags: LinkFlag[];
   checkedAt: string;
@@ -71,10 +71,10 @@ export function checkLink(raw: string): LinkCheck {
   try {
     u = new URL(withScheme);
   } catch {
-    throw new Error('Link tidak valid. Tempel alamat lengkap, contoh: https://contoh.com/halaman');
+    throw new Error('Invalid link. Paste the full address, for example: https://example.com/page');
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-    throw new Error('Hanya link http/https yang bisa diperiksa.');
+    throw new Error('Only http/https links can be checked.');
   }
 
   const host = u.hostname.toLowerCase();
@@ -87,58 +87,58 @@ export function checkLink(raw: string): LinkCheck {
 
   // Punycode / non-ASCII (homoglyph lookalikes like "paypaI.com").
   if (host.includes('xn--') || /[^\x00-\x7F]/.test(host)) {
-    add('high', 'Karakter aneh di domain', 'Domain memakai punycode atau karakter non-ASCII — ciri klasik domain tiruan yang terlihat seperti situs asli.', 40);
+    add('high', 'Odd characters in the domain', 'The domain uses punycode or non-ASCII characters — a classic sign of a lookalike domain built to pass for a real site.', 40);
   }
   // IP literal as host.
   if (isIpHost(host)) {
-    add('high', 'Host berupa alamat IP', 'Link langsung ke alamat IP, bukan nama domain — situs resmi hampir tidak pernah begitu.', 35);
+    add('high', 'Host is an IP address', 'The link goes straight to an IP address instead of a domain name — real sites almost never do that.', 35);
   }
-  // '@' trick: https://situs-asli.com@penipu.com
+  // '@' trick: https://real-site.com@scammer.com
   if (u.username !== '') {
-    add('high', 'Ada "@" di alamat', 'Bagian sebelum "@" diabaikan browser — kamu sebenarnya diarahkan ke domain setelah "@".', 35);
+    add('high', 'An "@" in the address', 'Browsers ignore everything before the "@" — you are actually sent to the domain after it.', 35);
   }
   // URL shortener hides the real destination.
   if (SHORTENERS.has(host) || SHORTENERS.has(host.replace(/^www\./, ''))) {
-    add('medium', 'Link pendek (shortener)', 'Tujuan aslinya disembunyikan di balik shortener — tidak bisa dinilai sebelum dibuka.', 20);
+    add('medium', 'Shortened link', 'The real destination is hidden behind a shortener — it cannot be judged before it is opened.', 20);
   }
   // Suspicious TLD.
   const tld = host.split('.').pop() ?? '';
   if (SUSPICIOUS_TLDS.has(tld)) {
-    add('medium', 'Ekstensi domain mencurigakan', `Domain berakhiran .${tld} — ekstensi ini sering dipakai situs penipuan karena murah dan mudah didapat.`, 15);
+    add('medium', 'Suspicious domain extension', `The domain ends in .${tld} — this extension is often used by scam sites because it is cheap and easy to get.`, 15);
   }
   // Excessive subdomains: a.b.c.d.example.com
   const parts = host.split('.');
   if (parts.length >= 5) {
-    add('medium', 'Subdomain berlapis', 'Alamat punya terlalu banyak subdomain — sering dipakai untuk menyamarkan domain aslinya.', 15);
+    add('medium', 'Stacked subdomains', 'The address has too many subdomains — often used to disguise the real domain.', 15);
   }
   // Brand word in a non-official domain.
   const brandHit = BRAND_WORDS.find((b) => host.includes(b));
   if (brandHit != null && !OFFICIAL_DOMAINS.has(host) && ![...OFFICIAL_DOMAINS].some((d) => host.endsWith(`.${d}`))) {
-    add('medium', 'Mengaku-ngaku brand terkenal', `Domain mengandung kata "${brandHit}" tapi bukan domain resmi brand tersebut — waspada peniruan.`, 20);
+    add('medium', 'Impersonates a known brand', `The domain contains "${brandHit}" but is not that brand's official domain — watch out for impersonation.`, 20);
   }
   // Plain http (no TLS).
   if (u.protocol === 'http:') {
-    add('medium', 'Tidak pakai HTTPS', 'Koneksi tidak terenkripsi — data yang kamu kirim bisa disadap.', 10);
+    add('medium', 'No HTTPS', 'The connection is not encrypted — anything you send can be intercepted.', 10);
   }
   // Hyphen-heavy host: pay-pal-secure-login.com
   const hyphens = (host.match(/-/g) ?? []).length;
   if (hyphens >= 3) {
-    add('low', 'Domain penuh tanda hubung', 'Domain memakai banyak tanda hubung — pola umum domain tiruan.', 8);
+    add('low', 'Domain full of hyphens', 'The domain uses many hyphens — a common pattern in lookalike domains.', 8);
   }
   // Very long URL.
   if (withScheme.length > 120) {
-    add('low', 'Alamat sangat panjang', 'Alamat yang sangat panjang kadang dipakai untuk menyembunyikan bagian mencurigakan di ujungnya.', 5);
+    add('low', 'Very long address', 'A very long address is sometimes used to hide the suspicious part at the end.', 5);
   }
   // Display text shows a different domain than the real href.
   if (displayText != null) {
     const shown = /(?:https?:\/\/)?([a-z0-9.-]+\.[a-z]{2,})/i.exec(displayText);
     if (shown && !host.endsWith(shown[1].toLowerCase())) {
-      add('high', 'Teks tampilan ≠ tujuan asli', `Teksnya menampilkan ${shown[1]}, tapi link sebenarnya mengarah ke ${host}. Ini teknik phishing klasik.`, 40);
+      add('high', 'Display text ≠ real destination', `The text shows ${shown[1]}, but the link actually goes to ${host}. This is a classic phishing trick.`, 40);
     }
   }
 
   const verdict: LinkCheck['verdict'] =
-    risk >= 40 ? 'Berisiko Tinggi' : risk >= 15 ? 'Waspada' : 'Aman';
+    risk >= 40 ? 'High Risk' : risk >= 15 ? 'Caution' : 'Safe';
   return {
     url: withScheme,
     host,

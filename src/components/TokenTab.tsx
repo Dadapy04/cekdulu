@@ -7,16 +7,16 @@ const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
 
 function verdictClass(v: Verdict): string {
-  return v === 'Aman' ? 'aman' : v === 'Waspada' ? 'waspada' : 'berisiko';
+  return v === 'Safe' ? 'safe' : v === 'Caution' ? 'caution' : 'risk';
 }
 
 function ScoreRing({ score, verdict }: { score: number; verdict: Verdict }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   const off = c - (score / 100) * c;
-  const color = verdict === 'Aman' ? '#22c55e' : verdict === 'Waspada' ? '#f59e0b' : '#ef4444';
+  const color = verdict === 'Safe' ? '#22c55e' : verdict === 'Caution' ? '#f59e0b' : '#ef4444';
   return (
-    <svg className="score-ring" width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={`Skor ${score} dari 100`}>
+    <svg className="score-ring" width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={`Score ${score} out of 100`}>
       <circle cx="62" cy="62" r={r} fill="none" stroke="#1a2334" strokeWidth="10" />
       <circle
         cx="62"
@@ -83,7 +83,7 @@ export default function TokenTab({
       const exp = await explainToken(result);
       setExplanation(exp);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Pemeriksaan gagal. Coba lagi.');
+      setError(err instanceof Error ? err.message : 'Check failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -92,12 +92,12 @@ export default function TokenTab({
   return (
     <div>
       <div className="card">
-        <h2>Cek Token Solana</h2>
+        <h2>Check Solana Token</h2>
         <p className="hint">
-          Tempel alamat mint token, atau link DexScreener / Pump.fun / Birdeye / Solscan.
-          Skor dihitung live dari data on-chain — tidak ada skor palsu.
+          Paste a token mint address, or a DexScreener / Pump.fun / Birdeye / Solscan link.
+          The score is computed live from on-chain data — no fake scores.
         </p>
-        <label htmlFor="mint-input">Alamat mint / link</label>
+        <label htmlFor="mint-input">Mint address / link</label>
         <input
           id="mint-input"
           type="text"
@@ -106,24 +106,24 @@ export default function TokenTab({
           onKeyDown={(e) => {
             if (e.key === 'Enter') void run(input);
           }}
-          placeholder="Contoh: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+          placeholder="Example: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
         />
         <button className="btn" disabled={loading} onClick={() => void run(input)}>
-          {loading ? 'Mengecek…' : 'Cek Token'}
+          {loading ? 'Checking…' : 'Check Token'}
         </button>
         <div className="btn-row">
           <button className="btn secondary" disabled={loading} onClick={() => void run(BONK)}>
-            Contoh: BONK
+            Try: BONK
           </button>
           <button className="btn secondary" disabled={loading} onClick={() => void run(PYUSD)}>
-            Contoh: PYUSD
+            Try: PYUSD
           </button>
         </div>
         {error != null && <div className="error">{error}</div>}
-        {loading && <p className="loading">Mengambil data on-chain… (mint, holder, likuiditas, pasar)</p>}
+        {loading && <p className="loading">Fetching on-chain data… (mint, holders, liquidity, market)</p>}
       </div>
 
       {scan != null && (
@@ -135,65 +135,65 @@ export default function TokenTab({
                 {scan.name} ({scan.symbol})
               </div>
               <div className="sub">
-                Harga {fmtUsd(scan.priceUsd)} · MCap {fmtUsd(scan.marketCapUsd)}
+                Price {fmtUsd(scan.priceUsd)} · MCap {fmtUsd(scan.marketCapUsd)}
               </div>
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
-                <span className="badge neutral" style={{ marginLeft: 6 }}>
-                  DIBATASI 79 — holder belum terverifikasi
+                <span className="badge neutral">
+                  CAPPED AT 79 — holder data unverified
                 </span>
               )}
             </div>
           </div>
 
-          <h3>Rincian skor</h3>
+          <h3>Score breakdown</h3>
           <PartBar label="Mint authority" pts={scan.parts.mint} max={20} />
           <PartBar label="Freeze authority" pts={scan.parts.freeze} max={20} />
-          <PartBar label="Konsentrasi holder" pts={scan.parts.holders} max={30} />
-          <PartBar label="Likuiditas & pasar" pts={scan.parts.liquidity} max={30} />
+          <PartBar label="Holder concentration" pts={scan.parts.holders} max={30} />
+          <PartBar label="Liquidity & market" pts={scan.parts.liquidity} max={30} />
 
           <div className="stat-grid">
             <div className="stat">
-              <div className="k">Top-10 holder</div>
+              <div className="k">Top-10 holders</div>
               <div className="v">
-                {scan.holdersUnavailable ? 'TIDAK TERSEDIA' : fmtPct(scan.top10SharePct)}
+                {scan.holdersUnavailable ? 'UNAVAILABLE' : fmtPct(scan.top10SharePct)}
               </div>
             </div>
             <div className="stat">
-              <div className="k">Likuiditas pool</div>
+              <div className="k">Pool liquidity</div>
               <div className="v">{fmtUsd(scan.liquidityUsd)}</div>
             </div>
             <div className="stat">
-              <div className="k">Volume 24 jam</div>
+              <div className="k">24h volume</div>
               <div className="v">{fmtUsd(scan.volume24hUsd)}</div>
             </div>
             <div className="stat">
-              <div className="k">Umur pair</div>
+              <div className="k">Pair age</div>
               <div className="v">
-                {scan.pairAgeDays == null ? '—' : `${Math.floor(scan.pairAgeDays)} hari`}
+                {scan.pairAgeDays == null ? '—' : `${Math.floor(scan.pairAgeDays)} days`}
               </div>
             </div>
             <div className="stat">
-              <div className="k">Bisa dijual (Jupiter)</div>
+              <div className="k">Sellable (Jupiter)</div>
               <div className="v">
-                {scan.sellable == null ? 'Tidak diketahui' : scan.sellable ? 'Ya' : 'Tidak (test gagal)'}
+                {scan.sellable == null ? 'Unknown' : scan.sellable ? 'Yes' : 'No (test failed)'}
               </div>
             </div>
             <div className="stat">
               <div className="k">Token-2022</div>
               <div className="v">
                 {scan.token2022 == null
-                  ? 'Tidak diketahui'
+                  ? 'Unknown'
                   : scan.token2022.is2022
-                    ? `Ya — ${scan.token2022.found.join(', ') || 'tanpa ekstensi berisiko'} (−${scan.token2022.penalty})`
-                    : 'Bukan (SPL biasa)'}
+                    ? `Yes — ${scan.token2022.found.join(', ') || 'no risky extensions'} (−${scan.token2022.penalty})`
+                    : 'No (standard SPL)'}
               </div>
             </div>
           </div>
 
           {scan.topHolders.length > 0 && (
             <>
-              <h3>5 holder terbesar</h3>
+              <h3>Top 5 holders</h3>
               {scan.topHolders.map((h) => (
                 <div className="holder-row" key={h.address}>
                   <span className="mono">
@@ -203,8 +203,8 @@ export default function TokenTab({
                 </div>
               ))}
               <p className="hint" style={{ marginTop: 8 }}>
-                Vault pool, token yang dibakar, dan dompet exchange terverifikasi sudah dikeluarkan
-                dari hitungan top-10.
+                Pool vaults, burned tokens, and verified exchange wallets are excluded
+                from the top-10 count.
               </p>
             </>
           )}
@@ -214,12 +214,12 @@ export default function TokenTab({
               <h3>RugCheck</h3>
               <p className="hint" style={{ marginBottom: 4 }}>
                 {scan.rugcheck.riskNames.slice(0, 5).join(' · ')}
-                {scan.rugcheck.lockerPct != null ? ` · LP terkunci ${scan.rugcheck.lockerPct.toFixed(0)}%` : ''}
+                {scan.rugcheck.lockerPct != null ? ` · LP locked ${scan.rugcheck.lockerPct.toFixed(0)}%` : ''}
               </p>
             </>
           )}
 
-          <h3>Kenapa skornya begini</h3>
+          <h3>Why this score</h3>
           <ul className="reasons">
             {scan.reasons.map((r) => (
               <li key={r}>{r}</li>
@@ -229,7 +229,7 @@ export default function TokenTab({
           {explanation != null && (
             <>
               <h3>
-                Penjelasan{' '}
+                Explanation{' '}
                 <span className={`badge ${explanation.source === 'ai' ? 'ai' : 'template'}`}>
                   {explanation.source === 'ai' ? 'AI' : 'Template'}
                 </span>
@@ -244,14 +244,14 @@ export default function TokenTab({
               <>
                 {' · '}
                 <a href={scan.dexUrl} target="_blank" rel="noreferrer">
-                  Lihat di DexScreener
+                  View on DexScreener
                 </a>
               </>
             )}
           </p>
 
           <button className="btn" onClick={onMakeContent}>
-            Jadiin Konten →
+            Make Content →
           </button>
         </div>
       )}

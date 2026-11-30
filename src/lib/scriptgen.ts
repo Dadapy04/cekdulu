@@ -1,9 +1,10 @@
-// Shorts script generator for CekDulu (original code).
+// Shorts script generator for CheckFirst (original code).
 //
 // Template-based in v1: hook-first first line, 80–95 words total, and
 // a loop ending that circles back to the hook — the same shape as a
 // viral Shorts script. When an AI proxy is configured, the caller can
 // ask it to rewrite the script; the template is always the fallback.
+// The script is generated in English.
 
 import { countWords } from './format';
 
@@ -21,28 +22,28 @@ export interface ShortsScript {
   hashtags: string[];
 }
 
-const BASE_TAGS = ['#Shorts', '#Edukasi', '#FaktaUnik', '#CekDulu'];
-const TOKEN_TAGS = ['#Solana', '#Memecoin', '#Crypto', '#RugPull', '#InvestasiAman'];
-const LINK_TAGS = ['#KeamananDigital', '#AntiScam', '#Phishing', '#InternetAman'];
+const BASE_TAGS = ['#Shorts', '#DidYouKnow', '#TrustButVerify', '#CheckFirst'];
+const TOKEN_TAGS = ['#Solana', '#Memecoin', '#Crypto', '#RugPull', '#DYOR'];
+const LINK_TAGS = ['#OnlineSafety', '#ScamAlert', '#Phishing', '#CyberSecurity'];
 
 function hookFor(input: ScriptInput): string {
   const t = input.title;
   if (input.kind === 'token') {
-    if (input.verdict === 'Berisiko Tinggi') {
-      return `Katanya ${t} bakal cuan gede — tapi sebelum kamu beli, cek dulu, jangan sampai ini jebakan.`;
+    if (input.verdict === 'High Risk') {
+      return `Everyone says ${t} will make you rich — but before you buy, check first, because this one could be a trap.`;
     }
-    if (input.verdict === 'Waspada') {
-      return `Lagi rame soal ${t}? Tahan dulu — ada beberapa hal yang harus kamu cek sebelum percaya.`;
+    if (input.verdict === 'Caution') {
+      return `Seeing ${t} everywhere right now? Hold on — there are a few things you should check before you trust it.`;
     }
-    return `Semua orang ngomongin ${t} — tapi beneran aman, atau cuma kelihatan aman? Cek dulu.`;
+    return `Everyone keeps talking about ${t} — but is it really safe, or does it just look safe? Check first.`;
   }
-  if (input.verdict === 'Berisiko Tinggi') {
-    return `Dapat link ini jangan langsung diklik — sekali klik, dompet kamu bisa langsung dikuras.`;
+  if (input.verdict === 'High Risk') {
+    return `Got this link? Do not click it — one click and your wallet can be drained before you notice.`;
   }
-  if (input.verdict === 'Waspada') {
-    return `Link ini kelihatan biasa aja — tapi ada yang aneh di balik alamatnya. Cek dulu sebelum dibuka.`;
+  if (input.verdict === 'Caution') {
+    return `This link looks ordinary — but something is off behind the address. Check it before you open it.`;
   }
-  return `Link ini lolos pemeriksaan awal — tapi tetap cek dulu sebelum kamu login atau kirim apa pun.`;
+  return `This link passed the first check — but still check first before you log in or send anything.`;
 }
 
 function bodyFor(input: ScriptInput): string[] {
@@ -50,26 +51,28 @@ function bodyFor(input: ScriptInput): string[] {
   const out: string[] = [];
   if (input.kind === 'token') {
     const scorePart =
-      input.score != null ? `Hasil ceknya: skor ${input.score} dari 100, verdict ${input.verdict}.` : `Verdictnya: ${input.verdict}.`;
+      input.score != null
+        ? `Here is what the check found: a score of ${input.score} out of 100, verdict ${input.verdict}.`
+        : `The verdict: ${input.verdict}.`;
     out.push(scorePart);
-    const r = input.reasons.filter((x) => !x.startsWith('Tidak ada sinyal'));
+    const r = input.reasons.filter((x) => !x.startsWith('No major red flags'));
     if (r[0] != null) out.push(r[0]);
     if (r[1] != null) out.push(r[1]);
-    if (input.verdict === 'Berisiko Tinggi') {
-      out.push('Aturan mainnya gampang: kalau developer masih bisa mencetak token baru atau membekukan saldo, itu bukan investasi — itu titipan nasib.');
-    } else if (input.verdict === 'Waspada') {
-      out.push('Bukan berarti pasti scam — tapi risikonya nyata, jadi jangan masuk pakai uang yang kamu tidak siap kehilangan.');
+    if (input.verdict === 'High Risk') {
+      out.push('The rule is simple: if the developer can still mint new tokens or freeze balances, that is not an investment — it is borrowed luck.');
+    } else if (input.verdict === 'Caution') {
+      out.push('That does not mean it is a scam — but the risk is real, so do not go in with money you cannot afford to lose.');
     } else {
-      out.push('Skor bagus bukan jaminan harga naik — tapi setidaknya fondasinya tidak menunjukkan sinyal bahaya besar.');
+      out.push('A good score is not a promise the price will rise — but at least the basics show no major red flags.');
     }
   } else {
-    out.push(`Hasil ceknya: ${t} dinilai ${input.verdict}.`);
+    out.push(`Here is what the check found: ${t} is rated ${input.verdict}.`);
     if (input.reasons[0] != null) out.push(input.reasons[0]);
     if (input.reasons[1] != null) out.push(input.reasons[1]);
-    if (input.verdict === 'Berisiko Tinggi') {
-      out.push('Situs asli tidak pernah minta seed phrase atau minta kamu hubungkan dompet lewat link acak.');
+    if (input.verdict === 'High Risk') {
+      out.push('A real site never asks for your seed phrase and never asks you to connect your wallet through a random link.');
     } else {
-      out.push('Kalau ragu, jangan klik linknya — ketik sendiri alamat situs resminya di browser.');
+      out.push('If you are unsure, do not click the link — type the real site address into your browser yourself.');
     }
   }
   return out;
@@ -78,21 +81,21 @@ function bodyFor(input: ScriptInput): string[] {
 function loopFor(input: ScriptInput): string {
   const t = input.title;
   if (input.kind === 'token') {
-    return `Jadi, ${t} — cuan atau jebakan? Cek dulu sebelum percaya.`;
+    return `So, ${t} — opportunity or trap? Check first, trust later.`;
   }
-  return `Jadi, link ini aman atau jebakan? Cek dulu sebelum klik.`;
+  return `So, is this link safe or a trap? Check first, trust later.`;
 }
 
 const FILLERS_TOKEN = [
-  'Satu menit cek bisa menyelamatkan uang sebulan kerja.',
-  'Di kripto, yang paling mahal itu bukan harga tokennya — tapi pelajaran dari token yang ternyata rug.',
-  'Jangan percaya screenshot cuan orang lain; percaya data yang bisa kamu cek sendiri.',
+  'One minute of checking can save a month of wages.',
+  'In crypto the most expensive thing is not the token price — it is the lesson from a token that turned out to be a rug.',
+  "Do not trust someone else's profit screenshot; trust the data you can check yourself.",
 ];
 
 const FILLERS_LINK = [
-  'Satu klik yang salah bisa lebih mahal dari sebulan gaji.',
-  'Penipu makin pintar meniru situs asli — tapi alamatnya hampir selalu bocor.',
-  'Kalau ada yang buru-buru dan maksa klik sekarang, itu justru alasan untuk berhenti.',
+  'One wrong click can cost more than a month of salary.',
+  'Scammers keep getting better at copying real sites — but the address almost always gives them away.',
+  'If someone rushes you and pushes you to click right now, that is a reason to stop.',
 ];
 
 /** Build a hook-first, loop-ending Shorts script in the 80–95 word band. */
@@ -117,7 +120,7 @@ export function buildShortsScript(input: ScriptInput): ShortsScript {
     segments.splice(
       segments.length - 1,
       0,
-      'Cek dulu, baru percaya — karena di internet, yang kelihatan meyakinkan belum tentu aman.',
+      'Check first, trust later — because online, what looks convincing is not always safe.',
     );
     script = segments.join(' ');
   }

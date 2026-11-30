@@ -9,12 +9,12 @@ export type LastCheck =
   | { kind: 'token'; scan: TokenScan }
   | { kind: 'link'; check: LinkCheck };
 
-type TabId = 'token' | 'link' | 'konten';
+type TabId = 'token' | 'link' | 'content';
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'token', label: 'Cek Token' },
-  { id: 'link', label: 'Cek Link' },
-  { id: 'konten', label: 'Jadiin Konten' },
+  { id: 'token', label: 'Check Token' },
+  { id: 'link', label: 'Check Link' },
+  { id: 'content', label: 'Make Content' },
 ];
 
 export default function App() {
@@ -25,12 +25,12 @@ export default function App() {
     <div className="app">
       <header className="header">
         <div className="brand">
-          Cek<span>Dulu</span>
+          Check<span>First</span>
         </div>
-        <p className="tagline">Cek token, cek link, baru bikin konten. Cek dulu sebelum percaya.</p>
+        <p className="tagline">Check a token, check a link, then make the content. Check first, trust later.</p>
       </header>
 
-      <nav className="tabs" role="tablist" aria-label="Fitur CekDulu">
+      <nav className="tabs" role="tablist" aria-label="CheckFirst features">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -48,22 +48,22 @@ export default function App() {
         {tab === 'token' && (
           <TokenTab
             onResult={(scan) => setLastCheck({ kind: 'token', scan })}
-            onMakeContent={() => setTab('konten')}
+            onMakeContent={() => setTab('content')}
           />
         )}
         {tab === 'link' && (
           <LinkTab
             onResult={(check) => setLastCheck({ kind: 'link', check })}
-            onMakeContent={() => setTab('konten')}
+            onMakeContent={() => setTab('content')}
           />
         )}
-        {tab === 'konten' && <ContentTab lastCheck={lastCheck} />}
+        {tab === 'content' && <ContentTab lastCheck={lastCheck} />}
       </main>
 
       <footer className="footer">
-        CekDulu v1 — SLAY HACKS 2026. Data on-chain via Cloudflare Worker
-        proxy + DexScreener + RugCheck + Jupiter. Cek Link adalah pemeriksaan
-        heuristik, bukan verdict vendor keamanan. Ini bukan nasihat finansial.
+        CheckFirst v1 — SLAY HACKS 2026. On-chain data via a Cloudflare Worker
+        proxy + DexScreener + RugCheck + Jupiter. The link check is a heuristic,
+        not a security vendor verdict. None of this is financial advice.
       </footer>
     </div>
   );

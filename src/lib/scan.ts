@@ -1,15 +1,15 @@
-// Token risk scan for CekDulu (original implementation).
+// Token risk scan for CheckFirst (original implementation).
 //
 // Scoring model — 100 points, verified bands:
-//   Mint Authority dicabut ............ 20
-//   Freeze Authority dicabut .......... 20
-//   Konsentrasi holder (top-10) ....... 30
-//   Likuiditas & pasar ................ 30  (likuiditas 15 + umur pair 8 + volume 24j 7)
-//   Penalti ekstensi Token-2022 ....... maks -35, total tidak pernah di bawah 0
-// Verdict: >=80 Aman, 50-79 Waspada, <50 Berisiko Tinggi.
-// Fail-safe jujur: kalau data holder tidak bisa dibaca, holder dinilai
-// netral 15/30 TAPI total dibatasi maksimal 79 — token tidak pernah
-// tampil "Aman" saat distribusinya belum terverifikasi.
+//   Mint Authority revoked ............ 20
+//   Freeze Authority revoked .......... 20
+//   Holder concentration (top-10) ..... 30
+//   Liquidity & market ................ 30  (liquidity 15 + pair age 8 + 24h volume 7)
+//   Token-2022 extension penalty ...... max -35, total never below 0
+// Verdict: >=80 Safe, 50-79 Caution, <50 High Risk.
+// Honest fail-safe: if holder data cannot be read, holders score a
+// neutral 15/30 BUT the total is capped at 79 — a token is never
+// shown as "Safe" while its distribution is unverified.
 
 import { PublicKey } from '@solana/web3.js';
 import {
@@ -25,7 +25,7 @@ import {
   type RugCheckInfo,
 } from './proxy';
 
-export type Verdict = 'Aman' | 'Waspada' | 'Berisiko Tinggi';
+export type Verdict = 'Safe' | 'Caution' | 'High Risk';
 
 export interface HolderEntry {
   address: string;
@@ -243,7 +243,7 @@ async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
 // ---------- Scoring ----------
 
 function scoreConcentration(top10Pct: number | null, top1Pct: number | null): number {
-  if (top10Pct == null) return 15; // fail-safe netral, total dibatasi 79
+  if (top10Pct == null) return 15; // neutral fail-safe, total capped at 79
   if (top1Pct != null && top1Pct > 50) return 0;
   if (top10Pct < 20) return 30;
   if (top10Pct < 30) return 24;
@@ -281,9 +281,9 @@ function scoreLiquidityParts(
 }
 
 function verdictFor(score: number): Verdict {
-  if (score >= 80) return 'Aman';
-  if (score >= 50) return 'Waspada';
-  return 'Berisiko Tinggi';
+  if (score >= 80) return 'Safe';
+  if (score >= 50) return 'Caution';
+  return 'High Risk';
 }
 
 // ---------- Main scan ----------
@@ -291,7 +291,7 @@ function verdictFor(score: number): Verdict {
 export async function scanToken(input: string): Promise<TokenScan> {
   const mint = extractMint(input);
   if (mint == null) {
-    throw new Error('Tidak menemukan alamat mint Solana yang valid di input kamu.');
+    throw new Error('No valid Solana mint address found in your input.');
   }
 
   // 1) Mint account + market pair, in parallel.
@@ -391,43 +391,43 @@ export async function scanToken(input: string): Promise<TokenScan> {
   // 6) Plain-language reasons for lost points.
   const reasons: string[] = [];
   if (!mintData.mintAuthorityRevoked) {
-    reasons.push('Mint authority masih aktif — developer bisa mencetak token baru kapan saja.');
+    reasons.push('Mint authority is still active — the developer can mint new tokens at any time.');
   }
   if (!mintData.freezeAuthorityRevoked) {
-    reasons.push('Freeze authority masih aktif — saldo holder bisa dibekukan oleh developer.');
+    reasons.push('Freeze authority is still active — holder balances can be frozen by the developer.');
   }
   if (holdersUnavailable) {
-    reasons.push('Data holder tidak bisa dibaca saat ini — distribusi belum terverifikasi, jadi skor dibatasi maksimal 79.');
+    reasons.push('Holder data could not be read right now — distribution is unverified, so the score is capped at 79.');
   } else if (top1SharePct != null && top1SharePct > 50) {
-    reasons.push(`Satu dompet menguasai ${top1SharePct.toFixed(1)}% supply — mayoritas di satu tangan.`);
+    reasons.push(`One wallet holds ${top1SharePct.toFixed(1)}% of supply — most of it in one hand.`);
   } else if (top10SharePct != null && top10SharePct >= 30) {
-    reasons.push(`10 holder terbesar menguasai ${top10SharePct.toFixed(1)}% supply — distribusi cukup terpusat.`);
+    reasons.push(`The top-10 holders own ${top10SharePct.toFixed(1)}% of supply — distribution is fairly concentrated.`);
   }
   if (pair == null) {
-    reasons.push('Tidak ada pasar yang ditemukan di DexScreener — token belum punya likuiditas yang terlacak.');
+    reasons.push('No market found on DexScreener — the token has no tracked liquidity yet.');
   } else {
     if (liqParts.liq < 15) {
       reasons.push(
-        `Likuiditas pool ${pair.liquidityUsd != null ? `$${pair.liquidityUsd.toLocaleString('id-ID')}` : 'tidak diketahui'} — masih tipis untuk ukuran token yang ramai.`,
+        `Pool liquidity ${pair.liquidityUsd != null ? `$${pair.liquidityUsd.toLocaleString('en-US')}` : 'unknown'} — still thin for a token this busy.`,
       );
     }
     if (liqParts.vol < 7) {
-      reasons.push('Volume 24 jam masih rendah — pasar belum ramai diperdagangkan.');
+      reasons.push('24h volume is still low — the market is not trading much yet.');
     }
     if (pairAgeDays != null && pairAgeDays < 7) {
-      reasons.push('Pair masih sangat baru (di bawah 7 hari) — belum teruji waktu.');
+      reasons.push('The pair is very new (under 7 days) — not battle-tested yet.');
     }
   }
   if (token2022 != null && token2022.is2022 && token2022.found.length > 0) {
     reasons.push(
-      `Token ini Token-2022 dengan ekstensi berisiko: ${token2022.found.join(', ')} (−${penalty} poin).`,
+      `This is a Token-2022 token with risky extensions: ${token2022.found.join(', ')} (−${penalty} points).`,
     );
   }
   if (sellable === false) {
-    reasons.push('Test jual kecil via Jupiter tidak menghasilkan quote — token mungkin tidak bisa dijual saat ini.');
+    reasons.push('A small test sell on Jupiter returned no quote — the token may not be sellable right now.');
   }
   if (reasons.length === 0) {
-    reasons.push('Tidak ada sinyal bahaya besar yang terdeteksi pada pemeriksaan ini.');
+    reasons.push('No major red flags detected in this check.');
   }
 
   return {

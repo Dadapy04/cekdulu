@@ -25,7 +25,7 @@ function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
   if (check.kind === 'token') {
     const s = check.scan;
     return {
-      label: `${s.name} (${s.symbol}) — skor ${s.score}/100, ${s.verdict}`,
+      label: `${s.name} (${s.symbol}) — score ${s.score}/100, ${s.verdict}`,
       input: {
         kind: 'token',
         title: `${s.name} (${s.symbol})`,
@@ -37,7 +37,7 @@ function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
   }
   const c = check.check;
   return {
-    label: `${c.host} — ${c.verdict} (risiko ${c.riskScore}/100)`,
+    label: `${c.host} — ${c.verdict} (risk ${c.riskScore}/100)`,
     input: {
       kind: 'link',
       title: c.host,
@@ -53,7 +53,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
   const [copied, setCopied] = useState<string | null>(null);
   const [manualTopic, setManualTopic] = useState('');
   const [manualKind, setManualKind] = useState<'token' | 'link'>('token');
-  const [manualVerdict, setManualVerdict] = useState('Waspada');
+  const [manualVerdict, setManualVerdict] = useState('Caution');
 
   const fromCheck = lastCheck != null ? summaryOf(lastCheck) : null;
 
@@ -79,35 +79,35 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
   return (
     <div>
       <div className="card">
-        <h2>Jadiin Konten</h2>
+        <h2>Make Content</h2>
         <p className="hint">
-          Satu ketuk: hasil cek di atas diubah jadi naskah Shorts — hook di kalimat pertama,
-          80–95 kata, ending loop balik ke hook — plus hashtag yang nyambung konteks.
+          One tap turns the check above into a Shorts script — hook in the first sentence,
+          80–95 words, ending that loops back to the hook — plus hashtags that fit the context.
         </p>
 
         {fromCheck != null ? (
           <>
             <p style={{ margin: '0 0 4px' }}>
-              <strong>Bahan:</strong> {fromCheck.label}
+              <strong>Source material:</strong> {fromCheck.label}
             </p>
             <button className="btn" onClick={() => generate(fromCheck.input)}>
-              Buat Naskah dari Hasil Cek
+              Create Script from Check Result
             </button>
           </>
         ) : (
           <>
-            <p className="hint">Belum ada hasil cek — isi manual di bawah, atau cek token/link dulu.</p>
-            <label htmlFor="manual-topic">Topik</label>
+            <p className="hint">No check result yet — fill in manually below, or check a token/link first.</p>
+            <label htmlFor="manual-topic">Topic</label>
             <input
               id="manual-topic"
               type="text"
               value={manualTopic}
               onChange={(e) => setManualTopic(e.target.value)}
-              placeholder="Contoh: BONK, atau link penipuan airdrop"
+              placeholder="Example: BONK, or a fake airdrop scam link"
             />
             <div className="btn-row">
               <div style={{ flex: 1 }}>
-                <label htmlFor="manual-kind">Jenis</label>
+                <label htmlFor="manual-kind">Type</label>
                 <select
                   id="manual-kind"
                   value={manualKind}
@@ -124,9 +124,9 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                   value={manualVerdict}
                   onChange={(e) => setManualVerdict(e.target.value)}
                 >
-                  <option value="Aman">Aman</option>
-                  <option value="Waspada">Waspada</option>
-                  <option value="Berisiko Tinggi">Berisiko Tinggi</option>
+                  <option value="Safe">Safe</option>
+                  <option value="Caution">Caution</option>
+                  <option value="High Risk">High Risk</option>
                 </select>
               </div>
             </div>
@@ -142,7 +142,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                 })
               }
             >
-              Buat Naskah
+              Create Script
             </button>
           </>
         )}
@@ -151,13 +151,13 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
       {generated != null && (
         <div className="card">
           <h2>
-            Naskah Shorts{' '}
-            <span className={`badge ${inBand ? 'aman' : 'waspada'}`}>
-              {generated.wordCount} kata{inBand ? ' — pas (80–95)' : ' — di luar 80–95'}
+            Shorts Script{' '}
+            <span className={`badge ${inBand ? 'safe' : 'caution'}`}>
+              {generated.wordCount} words{inBand ? ' — in range (80–95)' : ' — outside 80–95'}
             </span>
           </h2>
           <div className="script-box">{generated.script}</div>
-          <h3>Hashtag</h3>
+          <h3>Hashtags</h3>
           <div className="chips">
             {generated.hashtags.map((t) => (
               <span className="chip" key={t}>
@@ -167,16 +167,16 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
           </div>
           <div className="btn-row">
             <button className="btn secondary" onClick={() => void copy('script')}>
-              Salin Naskah
+              Copy Script
             </button>
             <button className="btn secondary" onClick={() => void copy('tags')}>
-              Salin Hashtag
+              Copy Hashtags
             </button>
           </div>
           <button className="btn" onClick={() => void copy('all')}>
-            Salin Semua
+            Copy All
           </button>
-          {copied != null && <p className="copied">Disalin.</p>}
+          {copied != null && <p className="copied">Copied.</p>}
         </div>
       )}
     </div>

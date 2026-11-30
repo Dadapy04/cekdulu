@@ -1,87 +1,108 @@
-# CekDulu — Cek Dulu Sebelum Percaya
+# CheckFirst — Check Before You Trust
 
-3-in-1 AI app untuk SLAY HACKS 2026 (Devpost, deadline Senin 8 Des 2026 05:00 WIB).
-Satu cerita: **cek dulu, baru percaya — lalu jadiin konten.**
+A 3-in-1 AI app for SLAY HACKS 2026 (Devpost, deadline Monday 8 Dec 2026, 05:00 WIB).
+One story: **check first, then trust — then turn it into content.**
 
-1. **Cek Token** — tempel alamat mint Solana (atau link DexScreener / Pump.fun /
-   Birdeye / Solscan) → skor risiko 0–100 + verdict Aman / Waspada / Berisiko Tinggi +
-   penjelasan bahasa awam. Skor dihitung live dari data on-chain.
-2. **Cek Link** — tempel link apa pun → verdict heuristik (aman vs mencurigakan) +
-   daftar red flag dalam bahasa awam.
-3. **Jadiin Konten** — satu ketuk mengubah hasil cek jadi naskah Shorts: hook di
-   kalimat pertama, 80–95 kata, ending loop balik ke hook, plus hashtag kontekstual.
+Live demo: <https://dadapy04.github.io/cekdulu/>
+
+"CheckFirst" is the English name for this app (a direct translation of the original
+Indonesian name, *CekDulu*).
+
+1. **Check Token** — paste a Solana mint address (or a DexScreener / Pump.fun /
+   Birdeye / Solscan link) → a 0–100 risk score + a Safe / Caution / High Risk
+   verdict + a plain-English explanation. The score is computed live from
+   on-chain data.
+2. **Check Link** — paste any link → a heuristic verdict (safe vs suspicious) +
+   a list of red flags in plain English.
+3. **Make Content** — one tap turns a check result into a Shorts script: the hook
+   in the first line, 80–95 words, a loop ending that circles back to the hook,
+   plus context-aware hashtags.
 
 ## Stack
 
-Vite + React 19 + TypeScript (strict). Tidak ada backend sendiri.
+Vite + React 19 + TypeScript (strict). No backend of its own.
 
-## Data on-chain
+## On-chain data
 
 - Cloudflare Worker proxy `https://rugradar-proxy.dadapy04.workers.dev` —
-  `POST /rpc` (JSON-RPC ke Helius mainnet; method yang diizinkan:
-  `getAccountInfo`, `getTokenLargestAccounts`, `getSignaturesForAddress`,
-  `getTransaction`, `getTokenSupply`), `GET /rugcheck/<mint>`,
-  `GET /jupiter/quote`. API key tersimpan sebagai Worker secret — **tidak ada
-  key di repo ini**.
-- DexScreener public API (langsung, CORS-open) untuk data pasar/pair.
-- Fallback RPC publik `https://solana-rpc.publicnode.com` kalau proxy gagal.
+  `POST /rpc` (JSON-RPC to Helius mainnet; allowed methods: `getAccountInfo`,
+  `getTokenLargestAccounts`, `getSignaturesForAddress`, `getTransaction`,
+  `getTokenSupply`), `GET /rugcheck/<mint>`, `GET /jupiter/quote`. The API key
+  is stored as a Worker secret — **there is no key in this repository**.
+- DexScreener public API (direct, CORS-open) for market/pair data.
+- Public RPC fallback `https://solana-rpc.publicnode.com` when the proxy fails.
 
-## Model skor (100 poin)
+## Score model (100 points)
 
-- Mint authority dicabut: 20 · Freeze authority dicabut: 20
-- Konsentrasi holder (top-10): 30 — &lt;20% = 30, &lt;30% = 24, &lt;40% = 18,
+- Mint authority revoked: 20 · Freeze authority revoked: 20
+- Holder concentration (top-10): 30 — &lt;20% = 30, &lt;30% = 24, &lt;40% = 18,
   &lt;50% = 10, &lt;70% = 5, ≥70% = 0; top-1 &gt;50% = 0
-- Likuiditas & pasar: 30 — likuiditas 15 (≥$1jt = 15, ≥$250rb = 12, ≥$50rb = 8,
-  ≥$10rb = 4) + umur pair 8 (≥90 hari = 8, ≥30 = 6, ≥7 = 3) + volume 24j 7
-  (≥$100rb = 7, ≥$10rb = 5, ≥$1rb = 2)
-- Penalti Token-2022: Permanent Delegate −15, Transfer Fee −10, Transfer Hook
-  −10 (maks −35, total tidak pernah di bawah 0)
-- Verdict: ≥80 Aman, 50–79 Waspada, &lt;50 Berisiko Tinggi
-- Fail-safe jujur: data holder tidak terbaca → holder 15/30 netral, total
-  dibatasi maksimal 79 + badge "TIDAK TERSEDIA". **Tidak ada skor palsu** —
-  kalau fetch gagal, UI menampilkan error, bukan angka karangan.
+- Liquidity & market: 30 — liquidity 15 (≥$1M = 15, ≥$250K = 12, ≥$50K = 8,
+  ≥$10K = 4) + pair age 8 (≥90 days = 8, ≥30 = 6, ≥7 = 3) + 24h volume 7
+  (≥$100K = 7, ≥$10K = 5, ≥$1K = 2)
+- Token-2022 penalty: Permanent Delegate −15, Transfer Fee −10, Transfer Hook
+  −10 (max −35, total never below 0)
+- Verdict: ≥80 Safe, 50–79 Caution, &lt;50 High Risk
+- Honest fail-safe: holder data unreadable → neutral 15/30 for holders, total
+  capped at 79 + an "UNAVAILABLE" badge. **No fake scores** — when a fetch
+  fails the UI shows an error, not an invented number.
 
-## AI — SELESAI (live 29 Nov 2026)
+## AI — done (live 29 Nov 2026)
 
-- Proxy: Cloudflare Worker **`cekdulu-ai`** di
+- Proxy: Cloudflare Worker **`cekdulu-ai`** at
   `https://cekdulu-ai.dadapy04.workers.dev` — `POST / { prompt }` → `{ text }`.
-  Model **Workers AI `@cf/meta/llama-3.2-3b-instruct`** (binding `AI`, free tier).
-  Prompt maks 2000 karakter, balasan maks 400 token, rate limit 30 req/menit/IP.
-  Deploy: `python3 worker/deploy-cekdulu-ai.py deploy <account_id>`.
-- `explainWithAI()` POST `{ prompt }` ke URL proxy dari `VITE_AI_PROXY_URL`
+  Model **Workers AI `@cf/meta/llama-3.2-3b-instruct`** (binding `AI`, free
+  tier). Prompts are capped at 2000 characters, replies at 400 tokens, rate
+  limit 30 req/min/IP. Deploy: `python3 worker/deploy-cekdulu-ai.py deploy <account_id>`.
+- `explainWithAI()` POSTs `{ prompt }` to the proxy URL from `VITE_AI_PROXY_URL`
   (build: `VITE_AI_PROXY_URL=https://cekdulu-ai.dadapy04.workers.dev npm run build`).
-  Kalau proxy tidak terjangkau, aplikasi memakai penjelasan template bawaan dan
-  **melabelinya jelas sebagai "Template"** (bukan AI).
-- Verifikasi live: penjelasan BONK (79 Waspada) + link airdrop-solana-free.xyz
-  (Waspada) keduanya HTTP 200 dengan teks Indonesia asli.
-- Pelajaran: (1) Worker baru via API **workers.dev-nya mati default** —
-  error 1042 = "workers.dev URL with no Worker serving it"; nyalakan via
-  `POST /accounts/{id}/workers/scripts/{name}/subdomain {"enabled": true}`.
-  (2) Hcnsec gateway masih rusak 29 Nov: model sensenova-6.8-flash HTTP 500,
-  `auto` hidup tapi routing tak terduga — dan key-nya tidak bisa diekstrak ke
-  Worker secret, jadi Workers AI yang dipakai. (3) Llama 3.1 8B + fp8
-  dideprecate (Mei/Nov 2026), gpt-oss-20b balas kosong (reasoning token makan
-  budget), glm-4.7-flash tidak dikenal API — 3.2-3b-instruct yang jalan.
+  When the proxy is unreachable, the app uses its built-in template explanation
+  and **labels it clearly as "Template"** (not AI).
+- Prompts are written in English, so AI explanations come back in English.
+- Verified live: the BONK explanation (79 Caution) and the
+  `airdrop-solana-free.xyz` link (Caution) both returned HTTP 200 with real text.
+- Lessons: (1) a Worker created through the API has its workers.dev URL off by
+  default — error 1042 = "workers.dev URL with no Worker serving it"; turn it on
+  with `POST /accounts/{id}/workers/scripts/{name}/subdomain {"enabled": true}`.
+  (2) The Hcnsec gateway was still broken on 29 Nov: model
+  `sensenova-6.8-flash` returned HTTP 500, `auto` worked but routed
+  unpredictably — and its key could not be extracted into a Worker secret, so
+  Workers AI was used instead. (3) Llama 3.1 8B + fp8 was deprecated (May/Nov
+  2026), `gpt-oss-20b` replied empty (reasoning tokens ate the budget),
+  `glm-4.7-flash` was unknown to the API — `3.2-3b-instruct` is what works.
 
-## Jalankan
+## Run
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # tsc -b && vite build (harus lolos bersih)
-npm run test-scan  # scan live BONK (~79-81) + PYUSD (0), print skor
+npm run build      # tsc -b && vite build (must pass clean)
+npm run test-scan  # live scan BONK (~79-81) + PYUSD (0), prints the scores
 ```
 
-## Yang masih kurang (v1 → submit)
+## Deploy
 
-- [x] Wiring proxy AI (Cloudflare Worker `cekdulu-ai` + Workers AI llama-3.2-3b-instruct, live 29 Nov 2026) + label AI/Template di UI
-- [ ] Deploy demo (GitHub Pages / Vercel / Netlify) + repo GitHub
-- [ ] Video demo 2–4 menit + screenshot
-- [ ] Registrasi + submit di Devpost — **JANGAN dulu**: daftar eligibility resmi
-      Devpost menyebut "Students only" (berbeda dengan body copy yang menyambut
-      developer/independent builder); status mahasiswa Yukka belum dikonfirmasi.
-      Kalau bukan mahasiswa, proyek ini dialihkan ke hackathon lain (mis. Pi Next,
-      deadline 6 Jan 2027, tema bebas).
-- [ ] Pool vault Orca/Meteora belum di-derive (v1 hanya Raydium + PumpSwap);
-      token Orca/Meteora menampilkan catatan bahwa vault belum diverifikasi.
-- [ ] Cek bundle/dev-wallet (seperti RugRadar) belum ada — sengaja di luar v1.
+Every push to `main` builds the app and publishes it to the `gh-pages` branch
+through GitHub Actions (`.github/workflows/deploy.yml`). The live demo is
+<https://dadapy04.github.io/cekdulu/>.
+
+`vite.config.ts` keeps `base: '/cekdulu/'` because the repository is still named
+`cekdulu`; if the repository is ever renamed, that base has to change with it.
+
+## Still open (v1 → submission)
+
+- [x] AI proxy wired (Cloudflare Worker `cekdulu-ai` + Workers AI
+      llama-3.2-3b-instruct, live 29 Nov 2026) + AI/Template label in the UI
+- [x] Demo deployed to GitHub Pages + GitHub repository (live at
+      <https://dadapy04.github.io/cekdulu/>)
+- [ ] 2–4 minute demo video + screenshots
+- [ ] Devpost registration + submission — **not yet**: the official Devpost
+      eligibility list says "Students only" (the body copy welcomes
+      developers/independent builders); Yukka's student status is unconfirmed.
+      If he is not a student, this project moves to another hackathon (e.g. Pi
+      Next, deadline 6 Jan 2027, free theme).
+- [ ] Orca/Meteora pool vaults are not derived yet (v1 covers Raydium +
+      PumpSwap only); Orca/Meteora tokens show a note that the vault is
+      unverified.
+- [ ] Bundle/dev-wallet check (as in RugRadar) is not built — deliberately out
+      of scope for v1.

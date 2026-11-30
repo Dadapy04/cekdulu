@@ -1,4 +1,4 @@
-// Data layer for CekDulu (original code).
+// Data layer for CheckFirst (original code).
 //
 // On-chain reads go through the existing Cloudflare Worker proxy — the
 // API key lives server-side as a Worker secret and is NEVER in this
@@ -97,14 +97,14 @@ export async function readMint(mint: string): Promise<MintInfo> {
     mint,
     { encoding: 'jsonParsed', commitment: 'confirmed' },
   ]);
-  if (res.value == null) throw new Error('Alamat ini bukan akun di Solana (mint tidak ditemukan).');
+  if (res.value == null) throw new Error('This address is not a Solana account (mint not found).');
   const data = res.value.data;
   if (Array.isArray(data) || data.parsed?.type !== 'mint') {
-    throw new Error('Alamat ini ada, tapi bukan mint token.');
+    throw new Error('This address exists, but it is not a token mint.');
   }
   const info = data.parsed.info;
   if (info?.decimals == null || info?.supply == null) {
-    throw new Error('Alamat ini ada, tapi bukan mint token.');
+    throw new Error('This address exists, but it is not a token mint.');
   }
   return {
     decimals: info.decimals,

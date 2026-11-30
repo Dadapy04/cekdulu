@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// CekDulu — SLAY HACKS 2026. Static SPA; all on-chain reads go through
+// CheckFirst — SLAY HACKS 2026. Static SPA; all on-chain reads go through
 // the Cloudflare Worker proxy (client-side fetch, no keys in the bundle).
 export default defineConfig({
   plugins: [react()],
