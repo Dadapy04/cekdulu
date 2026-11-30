@@ -29,8 +29,9 @@ const LINK_CASES: { input: string; verdict: string }[] = [
   { input: 'https://pump.fun/coin/abc', verdict: 'Safe' },
   { input: 'https://bit.ly/claim-now', verdict: 'Caution' },
   { input: 'https://airdrop-solana-free.xyz/claim', verdict: 'Caution' },
+  { input: 'https://phantom-wallet-verify.top/seed', verdict: 'Caution' },
   { input: 'http://192.168.1.10/login', verdict: 'High Risk' },
-  { input: 'https://phantom-wallet-verify.top/seed', verdict: 'High Risk' },
+  { input: 'https://phantom-wallet-verify-login.top/seed', verdict: 'High Risk' },
   { input: '[solana.com](https://scammer.xyz)', verdict: 'High Risk' },
 ];
 
