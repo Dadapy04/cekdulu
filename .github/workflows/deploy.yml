@@ -33,6 +33,7 @@ jobs:
 
       - name: Build (tsc -b && vite build)
         env:
+          BASE_PATH: /cekdulu/
           VITE_AI_PROXY_URL: ${{ vars.VITE_AI_PROXY_URL || 'https://cekdulu-ai.dadapy04.workers.dev' }}
         run: npm run build
 

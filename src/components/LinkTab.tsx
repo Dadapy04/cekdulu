@@ -3,6 +3,7 @@ import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
+import ScoreRing from './ScoreRing';
 
 const FAKE_AIRDROP = 'https://airdrop-solana-free.xyz/claim';
 const SAFE_SITE = 'https://solana.com';
@@ -123,7 +124,7 @@ export default function LinkTab({
         {error != null && <div className="error">{error}</div>}
         <p className="hint" style={{ marginTop: 12 }}>
           Tip: if the link came from a chat or DM, also paste the display text shown with
-          it — e.g. <span className="mono">[solana.com](https://scammer.xyz)</span> — so a
+          it — e.g. <span className="mono">[solana.com](https://scam.xyz)</span> — so a
           mismatch between the text and the real destination gets caught.
         </p>
 
@@ -166,20 +167,20 @@ export default function LinkTab({
 
       {check != null && (
         <div className={`card result ${verdictClass(check.verdict)}`} aria-live="polite">
-          <div className="score-meta">
-            <div className="name" style={{ wordBreak: 'break-all' }}>
-              {check.host}
-            </div>
-            <div className="sub">Heuristic risk score: {check.riskScore}/100</div>
-            <span className={`badge ${verdictClass(check.verdict)}`}>{check.verdict}</span>
-          </div>
-
-          <div style={{ marginTop: 14 }}>
-            <div className="bar-track">
-              <div
-                className={`bar-fill ${check.verdict === 'Safe' ? 'good' : check.verdict === 'Caution' ? 'warn' : 'bad'}`}
-                style={{ width: `${check.riskScore}%` }}
-              />
+          <div className="score-wrap">
+            <ScoreRing
+              score={check.riskScore}
+              verdict={check.verdict}
+              ariaLabel={`Risk score ${check.riskScore} out of 100`}
+            />
+            <div className="score-meta">
+              <div className="name" style={{ wordBreak: 'break-all' }}>
+                {check.host}
+              </div>
+              <div className="sub">
+                <span>Heuristic risk score</span>
+              </div>
+              <span className={`badge ${verdictClass(check.verdict)}`}>{check.verdict}</span>
             </div>
           </div>
 

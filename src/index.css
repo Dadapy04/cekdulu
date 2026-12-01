@@ -8,7 +8,7 @@
   --border-soft: rgba(148, 163, 184, 0.14);
   --text: #e9eef7;
   --muted: #94a3b8;
-  --muted-2: #64748b;
+  --muted-2: #7d8ba1;
   --accent: #fbbf24;
   --accent-2: #f59e0b;
   --accent-text: #1a1207;
@@ -186,6 +186,11 @@ body {
   outline-offset: 2px;
 }
 
+/* On the amber button a blue rim reads as a bug — use a light halo. */
+.btn:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.8);
+}
+
 /* ---------- Cards ---------- */
 
 .card {
@@ -210,19 +215,19 @@ body {
   position: absolute;
   inset: 0 0 auto 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--accent), transparent 72%);
+  background: linear-gradient(90deg, var(--accent), var(--accent) 34%, transparent 92%);
 }
 
 .card.result.safe::before {
-  background: linear-gradient(90deg, var(--green), transparent 72%);
+  background: linear-gradient(90deg, var(--green), var(--green) 34%, transparent 92%);
 }
 
 .card.result.caution::before {
-  background: linear-gradient(90deg, var(--amber), transparent 72%);
+  background: linear-gradient(90deg, var(--amber), var(--amber) 34%, transparent 92%);
 }
 
 .card.result.risk::before {
-  background: linear-gradient(90deg, var(--red), transparent 72%);
+  background: linear-gradient(90deg, var(--red), var(--red) 34%, transparent 92%);
 }
 
 .card h2 {
@@ -257,6 +262,12 @@ body {
   margin: 0 0 12px;
 }
 
+.hint a {
+  color: var(--blue);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
 .warn-hint {
   color: var(--amber);
   font-size: 13px;
@@ -288,7 +299,8 @@ select {
   border-radius: 12px;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 15px;
+  /* 16px keeps iOS Safari from zooming the page on focus. */
+  font-size: 16px;
   font-family: inherit;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
   transition:
@@ -345,7 +357,7 @@ select:focus {
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.72;
   cursor: wait;
   box-shadow: none;
 }
@@ -447,10 +459,24 @@ select:focus {
 }
 
 .score-meta .sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   color: var(--muted);
   font-size: 13px;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
+}
+
+.score-meta .sub span {
+  white-space: nowrap;
+}
+
+.score-meta .sub span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--muted-2);
 }
 
 /* ---------- Badges ---------- */
@@ -513,6 +539,7 @@ select:focus {
 .stat-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 8px;
   margin-top: 14px;
 }
@@ -684,7 +711,8 @@ ul.flags .flag-label.low {
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
-  word-break: break-all;
+  word-break: normal;
+  overflow-wrap: anywhere;
   color: #b9c6da;
 }
 
@@ -743,8 +771,10 @@ ul.flags .flag-label.low {
 }
 
 .link-btn {
-  padding: 0;
+  padding: 6px 8px;
+  margin: -6px -8px -6px 0;
   border: none;
+  border-radius: 8px;
   background: none;
   color: var(--muted);
   font-size: 11px;
@@ -758,6 +788,10 @@ ul.flags .flag-label.low {
   -webkit-tap-highlight-color: transparent;
 }
 
+.link-btn:active {
+  background: rgba(148, 163, 184, 0.12);
+}
+
 .link-btn:hover {
   color: var(--text);
 }
@@ -767,6 +801,7 @@ ul.flags .flag-label.low {
   border: 1px solid var(--border);
   color: var(--text);
   max-width: 100%;
+  padding: 7px 12px;
   font-family: inherit;
   font-weight: 700;
   cursor: pointer;

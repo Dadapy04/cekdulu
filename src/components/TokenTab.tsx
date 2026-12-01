@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
 import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
+import ScoreRing from './ScoreRing';
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
@@ -48,50 +49,6 @@ function friendlyError(err: unknown): string {
     return 'Could not reach the data source. Check your connection and try again.';
   }
   return msg !== '' ? msg : 'Check failed. Please try again.';
-}
-
-function ScoreRing({ score, verdict }: { score: number; verdict: Verdict }) {
-  const r = 52;
-  const c = 2 * Math.PI * r;
-  const target = c - (score / 100) * c;
-  const [offset, setOffset] = useState(c);
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setOffset(target));
-    return () => cancelAnimationFrame(id);
-  }, [target]);
-  const color = verdict === 'Safe' ? '#22c55e' : verdict === 'Caution' ? '#f59e0b' : '#ef4444';
-  return (
-    <svg
-      className="score-ring"
-      width="132"
-      height="132"
-      viewBox="0 0 132 132"
-      role="img"
-      aria-label={`Score ${score} out of 100`}
-    >
-      <circle cx="66" cy="66" r={r} fill="none" stroke="#182131" strokeWidth="11" />
-      <circle
-        className="arc"
-        cx="66"
-        cy="66"
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth="11"
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={offset}
-        transform="rotate(-90 66 66)"
-        style={{ filter: `drop-shadow(0 0 9px ${color}55)` }}
-      />
-      <text x="66" y="65" textAnchor="middle" fill="#e9eef7" fontSize="32" fontWeight="800">
-        {score}
-      </text>
-      <text x="66" y="84" textAnchor="middle" fill="#64748b" fontSize="11">
-        / 100
-      </text>
-    </svg>
-  );
 }
 
 function PartBar({ label, pts, max }: { label: string; pts: number; max: number }) {
@@ -258,13 +215,18 @@ export default function TokenTab({
       {scan != null && (
         <div className={`card result ${verdictClass(scan.verdict)}`} aria-live="polite">
           <div className="score-wrap">
-            <ScoreRing score={scan.score} verdict={scan.verdict} />
+            <ScoreRing
+              score={scan.score}
+              verdict={scan.verdict}
+              ariaLabel={`Score ${scan.score} out of 100`}
+            />
             <div className="score-meta">
               <div className="name">
                 {scan.name} ({scan.symbol})
               </div>
               <div className="sub">
-                Price {fmtUsd(scan.priceUsd)} · MCap {fmtUsd(scan.marketCapUsd)}
+                <span>Price {fmtUsd(scan.priceUsd)}</span>
+                <span>MCap {fmtUsd(scan.marketCapUsd)}</span>
               </div>
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
@@ -306,7 +268,14 @@ export default function TokenTab({
                 {scan.sellable == null ? 'Unknown' : scan.sellable ? 'Yes' : 'No (test failed)'}
               </div>
             </div>
-            <div className="stat">
+            <div
+              className="stat"
+              style={
+                scan.token2022?.is2022 && scan.token2022.found.length > 0
+                  ? { gridColumn: '1 / -1' }
+                  : undefined
+              }
+            >
               <div className="k">Token-2022</div>
               <div className="v">
                 {scan.token2022 == null
