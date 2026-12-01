@@ -23,6 +23,22 @@ Both check tabs remember the last six checks of their own kind in
 the check live, never a cached score. Results also carry a "Copy summary"
 button so a finding can be pasted into a post or a DM as plain text.
 
+### Share links
+
+Every result has a "Copy share link". The link carries only the input, so
+opening it re-runs the check live — nobody can pass around a stale or forged
+score, and a shared link is only ever checked by the in-browser heuristic (the
+page behind it is never opened):
+
+- `?token=<mint or token link>` — opens Check Token and scans it
+  ([BONK](https://dadapy04.github.io/cekdulu/?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263),
+  [PYUSD](https://dadapy04.github.io/cekdulu/?token=2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo))
+- `?link=<url>` — opens Check Link and checks it
+  ([fake airdrop](https://dadapy04.github.io/cekdulu/?link=https%3A%2F%2Fairdrop-solana-free.xyz%2Fclaim))
+
+Devpost copy, a timed demo-video script and a screenshot list live in
+[`docs/DEVPOST.md`](docs/DEVPOST.md).
+
 ## Stack
 
 Vite + React 19 + TypeScript (strict). No backend of its own.

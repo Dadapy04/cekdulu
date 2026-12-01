@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
 import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
 import { copyText } from '../lib/clipboard';
+import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
 
@@ -68,9 +69,12 @@ function PartBar({ label, pts, max }: { label: string; pts: number; max: number 
 }
 
 export default function TokenTab({
+  autoRun,
   onResult,
   onMakeContent,
 }: {
+  /** Input from a shared link; when set, it is checked once on load. */
+  autoRun?: string;
   onResult: (scan: TokenScan) => void;
   onMakeContent: () => void;
 }) {
@@ -81,10 +85,20 @@ export default function TokenTab({
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
   const runId = useRef(0);
+  const autoStarted = useRef(false);
+
+  // Opening a shared link checks that token once. The ref keeps React's
+  // development double-mount from firing two scans.
+  useEffect(() => {
+    if (autoStarted.current || autoRun == null) return;
+    autoStarted.current = true;
+    void run(autoRun);
+  }, []);
 
   async function run(value: string) {
     const v = value.trim();
@@ -100,6 +114,7 @@ export default function TokenTab({
     setScan(null);
     setExplanation(null);
     setCopied(false);
+    setLinkCopied(false);
     try {
       const result = await scanToken(v);
       if (runId.current !== id) return;
@@ -138,6 +153,15 @@ export default function TokenTab({
     if (await copyText(lines.join('\n'))) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
+    }
+  }
+
+  async function copyShareLink() {
+    if (scan == null) return;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (await copyText(buildShareUrl(base, 'token', scan.mint))) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2200);
     }
   }
 
@@ -370,12 +394,52 @@ export default function TokenTab({
             <button className="btn secondary" onClick={() => void copySummary()}>
               {copied ? 'Copied' : 'Copy summary'}
             </button>
-            <button className="btn" onClick={onMakeContent}>
-              Make Content →
+            <button className="btn secondary" onClick={() => void copyShareLink()}>
+              {linkCopied ? 'Link copied' : 'Copy share link'}
             </button>
           </div>
+          <button className="btn" onClick={onMakeContent}>
+            Make Content →
+          </button>
         </div>
       )}
+
+      <details className="card how">
+        <summary>How the score works</summary>
+        <div className="how-body">
+          <p className="hint">
+            100 points, computed in your browser from live on-chain data. No fake scores:
+            if a fetch fails you see an error, never an invented number.
+          </p>
+          <ul className="reasons">
+            <li>
+              <strong>Mint authority revoked — 20.</strong> The developer can no longer print
+              new tokens.
+            </li>
+            <li>
+              <strong>Freeze authority revoked — 20.</strong> Holder balances cannot be frozen.
+            </li>
+            <li>
+              <strong>Holder concentration — up to 30.</strong> Top-10 wallets under 20% of
+              supply scores 30; 70% or more scores 0. Pool vaults, burned tokens and exchange
+              wallets are not counted.
+            </li>
+            <li>
+              <strong>Liquidity &amp; market — up to 30.</strong> Pool liquidity (15), pair age
+              (8) and 24h volume (7).
+            </li>
+            <li>
+              <strong>Token-2022 penalty — up to −35.</strong> Permanent Delegate, Transfer Fee
+              and Transfer Hook extensions.
+            </li>
+          </ul>
+          <p className="hint" style={{ marginBottom: 0 }}>
+            Safe is 80 and up, Caution 50–79, High Risk below 50. If holder data cannot be
+            read, holders score a neutral 15/30 and the total is capped at 79, so a token is
+            never labelled Safe while its distribution is unverified.
+          </p>
+        </div>
+      </details>
     </div>
   );
 }

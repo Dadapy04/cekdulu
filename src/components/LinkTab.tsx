@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
+import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
 
@@ -20,9 +21,12 @@ function friendlyError(err: unknown): string {
 }
 
 export default function LinkTab({
+  autoRun,
   onResult,
   onMakeContent,
 }: {
+  /** Input from a shared link; when set, it is checked once on load. */
+  autoRun?: string;
   onResult: (check: LinkCheck) => void;
   onMakeContent: () => void;
 }) {
@@ -33,9 +37,20 @@ export default function LinkTab({
   const [check, setCheck] = useState<LinkCheck | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
   // Only the newest run may write to the UI (see TokenTab.run).
   const runId = useRef(0);
+  const autoStarted = useRef(false);
+
+  // Opening a shared link checks that address once (heuristic only — the
+  // page behind it is never opened). The ref keeps React's development
+  // double-mount from running it twice.
+  useEffect(() => {
+    if (autoStarted.current || autoRun == null) return;
+    autoStarted.current = true;
+    void run(autoRun);
+  }, []);
 
   async function run(value?: string) {
     const v = (value ?? input).trim();
@@ -51,6 +66,7 @@ export default function LinkTab({
     setCheck(null);
     setExplanation(null);
     setCopied(false);
+    setLinkCopied(false);
     try {
       const result = checkLink(v);
       if (runId.current !== id) return;
@@ -90,6 +106,15 @@ export default function LinkTab({
     if (await copyText(lines.join('\n'))) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
+    }
+  }
+
+  async function copyShareLink() {
+    if (check == null) return;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (await copyText(buildShareUrl(base, 'link', check.url))) {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2200);
     }
   }
 
@@ -248,10 +273,13 @@ export default function LinkTab({
             <button className="btn secondary" onClick={() => void copySummary()}>
               {copied ? 'Copied' : 'Copy summary'}
             </button>
-            <button className="btn" onClick={onMakeContent}>
-              Make Content →
+            <button className="btn secondary" onClick={() => void copyShareLink()}>
+              {linkCopied ? 'Link copied' : 'Copy share link'}
             </button>
           </div>
+          <button className="btn" onClick={onMakeContent}>
+            Make Content →
+          </button>
         </div>
       )}
     </div>

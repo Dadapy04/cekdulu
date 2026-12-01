@@ -11,6 +11,7 @@ import { checkLink } from '../src/lib/linkcheck';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
 import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
+import { buildShareUrl, parseShareParams } from '../src/lib/share';
 
 let failures = 0;
 
@@ -170,6 +171,31 @@ check(
   safeToken.hashtags.join(' '),
 );
 check('safe token keeps its chain tag', safeToken.hashtags.includes('#Solana'));
+
+// ---------- Share links ----------
+
+const tricky = 'https://airdrop-solana-free.xyz/claim?a=1&b=2#frag';
+const sharedUrl = buildShareUrl('https://example.com/app/', 'link', tricky);
+const roundTrip = parseShareParams(sharedUrl.slice(sharedUrl.indexOf('?')));
+check(
+  'share link round-trips a URL that has its own query string',
+  roundTrip?.kind === 'link' && roundTrip.value === tricky,
+  JSON.stringify(roundTrip),
+);
+check(
+  'share link keeps the page path intact',
+  sharedUrl.startsWith('https://example.com/app/?link='),
+  sharedUrl,
+);
+check(
+  'share link round-trips a mint',
+  parseShareParams('?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')?.kind === 'token',
+);
+check('empty share param is ignored', parseShareParams('?token=') === null);
+check('blank share param is ignored', parseShareParams('?link=%20%20') === null);
+check('oversized share param is ignored', parseShareParams(`?link=${'a'.repeat(601)}`) === null);
+check('unknown params are ignored', parseShareParams('?foo=bar') === null);
+check('no query string is not a share link', parseShareParams('') === null);
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

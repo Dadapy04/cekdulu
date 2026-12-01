@@ -4,6 +4,7 @@ import LinkTab from './components/LinkTab';
 import ContentTab from './components/ContentTab';
 import type { TokenScan } from './lib/scan';
 import type { LinkCheck } from './lib/linkcheck';
+import { parseShareParams } from './lib/share';
 
 export type LastCheck =
   | { kind: 'token'; scan: TokenScan }
@@ -51,7 +52,10 @@ const ICONS: Record<TabId, ReactNode> = {
 };
 
 export default function App() {
-  const [tab, setTab] = useState<TabId>('token');
+  // A shared link (?token=… / ?link=…) opens on the matching tab and runs
+  // that check once, live.
+  const [share] = useState(() => parseShareParams(window.location.search));
+  const [tab, setTab] = useState<TabId>(share?.kind ?? 'token');
   const [lastCheck, setLastCheck] = useState<LastCheck | null>(null);
 
   /** Roving focus + arrow keys, the way a real tablist behaves. */
@@ -118,6 +122,7 @@ export default function App() {
           hidden={tab !== 'token'}
         >
           <TokenTab
+            autoRun={share?.kind === 'token' ? share.value : undefined}
             onResult={(scan) => setLastCheck({ kind: 'token', scan })}
             onMakeContent={() => setTab('content')}
           />
@@ -130,6 +135,7 @@ export default function App() {
           hidden={tab !== 'link'}
         >
           <LinkTab
+            autoRun={share?.kind === 'link' ? share.value : undefined}
             onResult={(check) => setLastCheck({ kind: 'link', check })}
             onMakeContent={() => setTab('content')}
           />

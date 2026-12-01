@@ -961,3 +961,49 @@ ul.flags .flag-label.low {
     grid-template-columns: minmax(0, 44%) 1fr 36px;
   }
 }
+
+
+/* ---------- "How the score works" disclosure ---------- */
+
+details.how {
+  padding: 0;
+}
+
+details.how summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 15px 16px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+details.how summary::-webkit-details-marker {
+  display: none;
+}
+
+details.how summary::after {
+  content: '+';
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+details.how[open] summary::after {
+  content: '−';
+}
+
+details.how summary:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.82);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+details.how .how-body {
+  padding: 0 16px 16px;
+}
