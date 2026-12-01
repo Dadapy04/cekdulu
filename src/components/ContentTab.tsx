@@ -1,25 +1,7 @@
 import { useEffect, useState } from 'react';
 import { buildShortsScript, type ScriptInput, type ShortsScript } from '../lib/scriptgen';
+import { copyText } from '../lib/clipboard';
 import type { LastCheck } from '../App';
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
 
 function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
   if (check.kind === 'token') {

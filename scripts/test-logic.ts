@@ -9,6 +9,7 @@
 
 import { checkLink } from '../src/lib/linkcheck';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
+import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
 
 let failures = 0;
 
@@ -54,6 +55,17 @@ try {
 } catch {
   check('garbage input is rejected', true);
 }
+
+// ---------- Formatting ----------
+
+check('fmtUsd millions', fmtUsd(1_500_000) === '$1.50M', fmtUsd(1_500_000));
+check('fmtUsd thousands', fmtUsd(2_500) === '$2.5K', fmtUsd(2_500));
+check('fmtUsd under a thousand', fmtUsd(999) === '$999.00', fmtUsd(999));
+check('fmtUsd tiny price', fmtUsd(0.000123) === '$0.000123', fmtUsd(0.000123));
+check('fmtUsd unknown', fmtUsd(null) === '—', fmtUsd(null));
+check('fmtPct one decimal', fmtPct(42.34) === '42.3%', fmtPct(42.34));
+check('fmtPct unknown', fmtPct(null) === '—', fmtPct(null));
+check('countWords ignores extra spaces', countWords(' a  b\tc ') === 3, String(countWords(' a  b\tc ')));
 
 // ---------- Shorts script generator ----------
 

@@ -18,6 +18,11 @@ Indonesian name, *CekDulu*).
    in the first line, 80–95 words, a loop ending that circles back to the hook,
    plus context-aware hashtags.
 
+Both check tabs remember the last six checks of their own kind in
+`localStorage` (no account, no server) as tappable chips — tapping one re-runs
+the check live, never a cached score. Results also carry a "Copy summary"
+button so a finding can be pasted into a post or a DM as plain text.
+
 ## Stack
 
 Vite + React 19 + TypeScript (strict). No backend of its own.

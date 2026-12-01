@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
+import { copyText } from '../lib/clipboard';
+import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 
 const FAKE_AIRDROP = 'https://airdrop-solana-free.xyz/claim';
 const SAFE_SITE = 'https://solana.com';
@@ -9,16 +11,10 @@ function verdictClass(v: LinkCheck['verdict']): string {
   return v === 'Safe' ? 'safe' : v === 'Caution' ? 'caution' : 'risk';
 }
 
-/** Turn transport-level failures into something the user can act on.
- *  Validation messages from linkcheck.ts pass through untouched. */
+/** The address check itself runs in the browser and cannot fail on the
+ *  network — only an unexpected runtime error reaches this. */
 function friendlyError(err: unknown): string {
   const msg = err instanceof Error ? err.message : '';
-  if (/429|rate limit|too many/i.test(msg)) {
-    return 'The data source is rate-limiting requests right now. Wait a few seconds and try again.';
-  }
-  if (/failed to fetch|networkerror|network error/i.test(msg)) {
-    return 'Could not reach the AI proxy. The address check itself still works — try again.';
-  }
   return msg !== '' ? msg : 'Check failed. Please try again.';
 }
 
@@ -35,6 +31,8 @@ export default function LinkTab({
   const [emptyHint, setEmptyHint] = useState(false);
   const [check, setCheck] = useState<LinkCheck | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
 
   async function run(value?: string) {
     const v = (value ?? input).trim();
@@ -43,20 +41,48 @@ export default function LinkTab({
       return;
     }
     setEmptyHint(false);
+    setInput(v);
     setLoading(true);
     setError(null);
     setCheck(null);
     setExplanation(null);
+    setCopied(false);
     try {
       const result = checkLink(v);
       setCheck(result);
       onResult(result);
+      setRecents(
+        pushRecent({
+          kind: 'link',
+          input: v,
+          label: result.host,
+          verdict: result.verdict,
+          score: result.riskScore,
+          at: result.checkedAt,
+        }),
+      );
       const exp = await explainLink(result);
       setExplanation(exp);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function copySummary() {
+    if (check == null) return;
+    const lines = [
+      `CheckFirst — ${check.host}`,
+      `Risk ${check.riskScore}/100 · ${check.verdict}`,
+      ...(check.flags.length > 0
+        ? [`Findings: ${check.flags.slice(0, 3).map((f) => f.detail).join(' ')}`]
+        : ['No suspicious traits found in the address pattern.']),
+      'Heuristic check, not a security vendor verdict.',
+    ];
+    if (await copyText(lines.join('\n'))) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
     }
   }
 
@@ -95,15 +121,51 @@ export default function LinkTab({
         </div>
         {emptyHint && <p className="warn-hint">Paste a link first.</p>}
         {error != null && <div className="error">{error}</div>}
-        <p className="hint" style={{ marginTop: 10 }}>
+        <p className="hint" style={{ marginTop: 12 }}>
           Tip: if the link came from a chat or DM, also paste the display text shown with
           it — e.g. <span className="mono">[solana.com](https://scammer.xyz)</span> — so a
           mismatch between the text and the real destination gets caught.
         </p>
+
+        {recents.length > 0 && (
+          <div className="recents">
+            <div className="recents-head">
+              <span>Recent checks</span>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  clearRecent('link');
+                  setRecents([]);
+                }}
+              >
+                Clear
+              </button>
+            </div>
+            <div className="chips">
+              {recents.map((r) => (
+                <button
+                  key={r.input}
+                  type="button"
+                  className="chip chip-btn"
+                  disabled={loading}
+                  onClick={() => void run(r.input)}
+                  title={r.input}
+                >
+                  <span
+                    className={`dot ${r.verdict === 'Safe' ? 'safe' : r.verdict === 'Caution' ? 'caution' : 'risk'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="chip-label">{r.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {check != null && (
-        <div className="card" aria-live="polite">
+        <div className={`card result ${verdictClass(check.verdict)}`} aria-live="polite">
           <div className="score-meta">
             <div className="name" style={{ wordBreak: 'break-all' }}>
               {check.host}
@@ -112,7 +174,7 @@ export default function LinkTab({
             <span className={`badge ${verdictClass(check.verdict)}`}>{check.verdict}</span>
           </div>
 
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 14 }}>
             <div className="bar-track">
               <div
                 className={`bar-fill ${check.verdict === 'Safe' ? 'good' : check.verdict === 'Caution' ? 'warn' : 'bad'}`}
@@ -122,7 +184,7 @@ export default function LinkTab({
           </div>
 
           {check.flags.length === 0 ? (
-            <p className="hint" style={{ marginTop: 12 }}>
+            <p className="hint" style={{ marginTop: 14 }}>
               No suspicious traits found in this address. Stay careful: the page
               behind the link is not checked.
             </p>
@@ -131,7 +193,7 @@ export default function LinkTab({
               <h3>Findings ({check.flags.length})</h3>
               <ul className="flags">
                 {check.flags.map((f) => (
-                  <li key={f.label}>
+                  <li key={f.label} className={`flag-item ${f.level}`}>
                     <span className={`flag-label ${f.level}`}>
                       {f.level === 'high' ? 'Danger' : f.level === 'medium' ? 'Caution' : 'Note'} — {f.label}
                     </span>
@@ -160,7 +222,7 @@ export default function LinkTab({
             )
           )}
 
-          <p className="hint" style={{ marginTop: 12 }}>
+          <p className="hint" style={{ marginTop: 14 }}>
             Checked{' '}
             {new Date(check.checkedAt).toLocaleTimeString('en-US', {
               hour: '2-digit',
@@ -169,9 +231,14 @@ export default function LinkTab({
             · the page behind the link is never opened.
           </p>
 
-          <button className="btn" onClick={onMakeContent}>
-            Make Content →
-          </button>
+          <div className="btn-row">
+            <button className="btn secondary" onClick={() => void copySummary()}>
+              {copied ? 'Copied' : 'Copy summary'}
+            </button>
+            <button className="btn" onClick={onMakeContent}>
+              Make Content →
+            </button>
+          </div>
         </div>
       )}
     </div>

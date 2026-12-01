@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
 import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
+import { copyText } from '../lib/clipboard';
+import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
@@ -51,27 +53,41 @@ function friendlyError(err: unknown): string {
 function ScoreRing({ score, verdict }: { score: number; verdict: Verdict }) {
   const r = 52;
   const c = 2 * Math.PI * r;
-  const off = c - (score / 100) * c;
+  const target = c - (score / 100) * c;
+  const [offset, setOffset] = useState(c);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setOffset(target));
+    return () => cancelAnimationFrame(id);
+  }, [target]);
   const color = verdict === 'Safe' ? '#22c55e' : verdict === 'Caution' ? '#f59e0b' : '#ef4444';
   return (
-    <svg className="score-ring" width="124" height="124" viewBox="0 0 124 124" role="img" aria-label={`Score ${score} out of 100`}>
-      <circle cx="62" cy="62" r={r} fill="none" stroke="#1a2334" strokeWidth="10" />
+    <svg
+      className="score-ring"
+      width="132"
+      height="132"
+      viewBox="0 0 132 132"
+      role="img"
+      aria-label={`Score ${score} out of 100`}
+    >
+      <circle cx="66" cy="66" r={r} fill="none" stroke="#182131" strokeWidth="11" />
       <circle
-        cx="62"
-        cy="62"
+        className="arc"
+        cx="66"
+        cy="66"
         r={r}
         fill="none"
         stroke={color}
-        strokeWidth="10"
+        strokeWidth="11"
         strokeLinecap="round"
         strokeDasharray={c}
-        strokeDashoffset={off}
-        transform="rotate(-90 62 62)"
+        strokeDashoffset={offset}
+        transform="rotate(-90 66 66)"
+        style={{ filter: `drop-shadow(0 0 9px ${color}55)` }}
       />
-      <text x="62" y="60" textAnchor="middle" fill="#e8edf5" fontSize="30" fontWeight="800">
+      <text x="66" y="65" textAnchor="middle" fill="#e9eef7" fontSize="32" fontWeight="800">
         {score}
       </text>
-      <text x="62" y="80" textAnchor="middle" fill="#94a3b8" fontSize="12">
+      <text x="66" y="84" textAnchor="middle" fill="#64748b" fontSize="11">
         / 100
       </text>
     </svg>
@@ -107,6 +123,8 @@ export default function TokenTab({
   const [emptyHint, setEmptyHint] = useState(false);
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
 
   async function run(value: string) {
     const v = value.trim();
@@ -115,20 +133,47 @@ export default function TokenTab({
       return;
     }
     setEmptyHint(false);
+    setInput(v);
     setLoading(true);
     setError(null);
     setScan(null);
     setExplanation(null);
+    setCopied(false);
     try {
       const result = await scanToken(v);
       setScan(result);
       onResult(result);
+      setRecents(
+        pushRecent({
+          kind: 'token',
+          input: v,
+          label: `${result.symbol} · ${result.score}`,
+          verdict: result.verdict,
+          score: result.score,
+          at: result.scannedAt,
+        }),
+      );
       const exp = await explainToken(result);
       setExplanation(exp);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function copySummary() {
+    if (scan == null) return;
+    const lines = [
+      `CheckFirst — ${scan.name} (${scan.symbol})`,
+      `Score ${scan.score}/100 · ${scan.verdict}`,
+      `Mint: ${scan.mint}`,
+      ...(scan.reasons.length > 0 ? [`Why: ${scan.reasons.slice(0, 3).join(' ')}`] : []),
+      'Not financial advice — check first, trust later.',
+    ];
+    if (await copyText(lines.join('\n'))) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
     }
   }
 
@@ -168,19 +213,50 @@ export default function TokenTab({
             Try: PYUSD
           </button>
         </div>
-        {emptyHint && (
-          <p className="warn-hint">Paste a mint address or a token link first.</p>
-        )}
+        {emptyHint && <p className="warn-hint">Paste a mint address or a token link first.</p>}
         {error != null && <div className="error">{error}</div>}
         {loading && (
           <p className="loading" role="status">
             Fetching on-chain data… (mint, holders, liquidity, market)
           </p>
         )}
+
+        {recents.length > 0 && (
+          <div className="recents">
+            <div className="recents-head">
+              <span>Recent checks</span>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  clearRecent('token');
+                  setRecents([]);
+                }}
+              >
+                Clear
+              </button>
+            </div>
+            <div className="chips">
+              {recents.map((r) => (
+                <button
+                  key={r.input}
+                  type="button"
+                  className="chip chip-btn"
+                  disabled={loading}
+                  onClick={() => void run(r.input)}
+                  title={r.input}
+                >
+                  <span className={`dot ${verdictClass(r.verdict as Verdict)}`} aria-hidden="true" />
+                  <span className="chip-label">{r.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {scan != null && (
-        <div className="card" aria-live="polite">
+        <div className={`card result ${verdictClass(scan.verdict)}`} aria-live="polite">
           <div className="score-wrap">
             <ScoreRing score={scan.score} verdict={scan.verdict} />
             <div className="score-meta">
@@ -192,9 +268,7 @@ export default function TokenTab({
               </div>
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
-                <span className="badge neutral">
-                  CAPPED AT 79 — holder data unverified
-                </span>
+                <span className="badge neutral">Capped at 79 — holders unverified</span>
               )}
             </div>
           </div>
@@ -298,7 +372,7 @@ export default function TokenTab({
             </>
           )}
 
-          <p className="hint" style={{ marginTop: 12 }}>
+          <p className="hint" style={{ marginTop: 14 }}>
             Mint: <span className="mono">{scan.mint}</span>
             {scan.dexId != null && <> · {dexLabel(scan.dexId)} pair</>}
             {' · Checked '}
@@ -316,9 +390,14 @@ export default function TokenTab({
             )}
           </p>
 
-          <button className="btn" onClick={onMakeContent}>
-            Make Content →
-          </button>
+          <div className="btn-row">
+            <button className="btn secondary" onClick={() => void copySummary()}>
+              {copied ? 'Copied' : 'Copy summary'}
+            </button>
+            <button className="btn" onClick={onMakeContent}>
+              Make Content →
+            </button>
+          </div>
         </div>
       )}
     </div>
