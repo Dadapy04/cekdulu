@@ -25,7 +25,7 @@ function isItem(value: unknown): value is RecentItem {
     typeof v.input === 'string' &&
     v.input.trim() !== '' &&
     typeof v.label === 'string' &&
-    typeof v.verdict === 'string' &&
+    (v.verdict === 'Safe' || v.verdict === 'Caution' || v.verdict === 'High Risk') &&
     typeof v.score === 'number' &&
     typeof v.at === 'string'
   );

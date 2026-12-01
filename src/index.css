@@ -201,6 +201,8 @@ body {
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 12px;
+  /* Keeps a scrolled-to card clear of the sticky tab bar. */
+  scroll-margin-top: 76px;
   box-shadow: var(--shadow);
   /* No fill-mode: if animations never run (background paint, static
      snapshot) the card still shows, instead of staying at opacity 0. */

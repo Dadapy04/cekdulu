@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildShortsScript, type ScriptInput, type ShortsScript } from '../lib/scriptgen';
 import { copyText } from '../lib/clipboard';
 import type { LastCheck } from '../App';
@@ -10,7 +10,8 @@ function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
       label: `${s.name} (${s.symbol}) — score ${s.score}/100, ${s.verdict}`,
       input: {
         kind: 'token',
-        title: `${s.name} (${s.symbol})`,
+        title: s.name,
+        symbol: s.symbol,
         verdict: s.verdict,
         score: s.score,
         reasons: s.reasons,
@@ -37,6 +38,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
   const [manualKind, setManualKind] = useState<'token' | 'link'>('token');
   const [manualVerdict, setManualVerdict] = useState('Caution');
   const [manualOpen, setManualOpen] = useState(false);
+  const scriptRef = useRef<HTMLDivElement | null>(null);
 
   const fromCheck = lastCheck != null ? summaryOf(lastCheck) : null;
 
@@ -50,6 +52,14 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
     setGenerated(buildShortsScript(input));
     setCopied(null);
   }
+
+  // The script appears below the form; without this a phone user taps the
+  // button and sees nothing change.
+  useEffect(() => {
+    if (generated != null) {
+      scriptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [generated]);
 
   async function copy(kind: 'script' | 'tags' | 'all') {
     if (generated == null) return;
@@ -154,7 +164,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
       </div>
 
       {generated != null && (
-        <div className="card" aria-live="polite">
+        <div className="card" aria-live="polite" ref={scriptRef}>
           <h2>
             Shorts Script{' '}
             <span className={`badge ${inBand ? 'safe' : 'caution'}`}>

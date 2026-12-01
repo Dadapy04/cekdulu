@@ -11,6 +11,9 @@ import { countWords } from './format';
 export interface ScriptInput {
   kind: 'token' | 'link';
   title: string;
+  /** Token ticker, used for the ticker hashtag. Never derived from the
+   *  display title, which is "Name (SYMBOL)" and would yield "#BONKBONK". */
+  symbol?: string;
   verdict: string;
   score?: number;
   reasons: string[];
@@ -22,9 +25,18 @@ export interface ShortsScript {
   hashtags: string[];
 }
 
-const BASE_TAGS = ['#Shorts', '#DidYouKnow', '#TrustButVerify', '#CheckFirst'];
-const TOKEN_TAGS = ['#Solana', '#Memecoin', '#Crypto', '#RugPull', '#DYOR'];
-const LINK_TAGS = ['#OnlineSafety', '#ScamAlert', '#Phishing', '#CyberSecurity'];
+// Hashtags carry the verdict: a safe check should never be tagged like a
+// rug, and a scam should never be tagged like a tip.
+const TAG_SETS: Record<'token' | 'link', { safe: string[]; risky: string[] }> = {
+  token: {
+    safe: ['#Solana', '#Memecoin', '#Crypto', '#DYOR'],
+    risky: ['#Solana', '#RugPull', '#ScamAlert', '#DYOR'],
+  },
+  link: {
+    safe: ['#OnlineSafety', '#CyberSecurity', '#Privacy', '#TechTips'],
+    risky: ['#ScamAlert', '#Phishing', '#OnlineSafety', '#StaySafe'],
+  },
+};
 
 function hookFor(input: ScriptInput): string {
   const t = input.title;
@@ -151,9 +163,13 @@ export function buildShortsScript(input: ScriptInput): ShortsScript {
 
   const script = segments.join(' ');
 
-  const tags = [...BASE_TAGS, ...(input.kind === 'token' ? TOKEN_TAGS : LINK_TAGS)];
+  const sets = TAG_SETS[input.kind];
+  const tags = ['#Shorts', '#CheckFirst', ...(input.verdict === 'Safe' ? sets.safe : sets.risky)];
   if (input.kind === 'token') {
-    const sym = input.title.replace(/[^A-Za-z0-9]/g, '');
+    // Prefer the real ticker; a manual topic has none, so fall back to it
+    // only when it is already a single clean word.
+    const source = input.symbol ?? input.title;
+    const sym = source.replace(/[^A-Za-z0-9]/g, '');
     if (sym.length > 0 && sym.length <= 12) tags.push(`#${sym}`);
   }
   return { script, wordCount: countWords(script), hashtags: tags };

@@ -88,7 +88,8 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # tsc -b && vite build (must pass clean)
-npm run test-logic # offline: link verdicts + Shorts script word band (no network)
+npm run test-logic # offline: link verdicts, number formatting, recent-check
+                   # store, and the Shorts script word band (no network)
 npm run test-scan  # live scan BONK (~79-81) + PYUSD (0), prints the scores
 ```
 
@@ -100,8 +101,11 @@ through GitHub Actions (`.github/workflows/deploy.yml`). The workflow runs
 generator or link heuristic never reaches the live demo. The live demo is
 <https://dadapy04.github.io/cekdulu/>.
 
-`vite.config.ts` keeps `base: '/cekdulu/'` because the repository is still named
-`cekdulu`; if the repository is ever renamed, that base has to change with it.
+`vite.config.ts` picks the asset base per build: `BASE_PATH` when set (the
+workflow passes `/cekdulu/`), else the Pages sub-path when running in GitHub
+Actions, else `/`. That keeps the Pages deploy working while the local dev
+server and the in-app preview load from the root. If the repository is renamed,
+change the workflow's `BASE_PATH` with it.
 
 ## Still open (v1 → submission)
 

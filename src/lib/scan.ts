@@ -431,12 +431,17 @@ export async function scanToken(input: string): Promise<TokenScan> {
     reasons.push('No major red flags detected in this check.');
   }
 
+  // Only a pair where this mint is the base token describes the token's own
+  // name, price and market cap. A quote-side pair still gives valid pair
+  // data (liquidity, volume, age), but its base token is a different asset.
+  const own = pair != null && pair.mintIsBase ? pair : null;
+
   return {
     mint,
-    name: pair?.baseToken.name ?? 'Unknown',
-    symbol: pair?.baseToken.symbol ?? '???',
-    priceUsd: pair?.priceUsd ?? null,
-    marketCapUsd: pair?.marketCapUsd ?? null,
+    name: own?.baseToken.name || 'Unknown',
+    symbol: own?.baseToken.symbol || '???',
+    priceUsd: own?.priceUsd ?? null,
+    marketCapUsd: own?.marketCapUsd ?? null,
     liquidityUsd: pair?.liquidityUsd ?? null,
     volume24hUsd: pair?.volume24hUsd ?? null,
     pairAgeDays,

@@ -10,11 +10,11 @@
 import { checkLink } from '../src/lib/linkcheck';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
 import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
+import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 
 let failures = 0;
 
-function check(name: string, ok: boolean, detail = ''): void {
-  if (ok) {
+function check(name: string, ok: boolean, detail = ''): void {  if (ok) {
     console.log(`ok   ${name}`);
   } else {
     failures++;
@@ -132,6 +132,64 @@ for (const verdict of VERDICTS) {
     `${built.wordCount} words`,
   );
 }
+
+// The app passes the bare name plus the ticker (see ContentTab.summaryOf):
+// the hashtag must come from the ticker, never from "Name (SYMBOL)".
+const named = buildShortsScript({
+  kind: 'token',
+  title: 'Bonk',
+  symbol: 'BONK',
+  verdict: 'Caution',
+  score: 81,
+  reasons: TOKEN_REASONS.slice(0, 2),
+});
+check(
+  'name-only token lands in 80-95 words',
+  named.wordCount >= 80 && named.wordCount <= 95,
+  `${named.wordCount} words`,
+);
+check(
+  'ticker hashtag comes from the symbol',
+  named.hashtags.includes('#BONK') &&
+    !named.hashtags.some((t) => t.toLowerCase() === '#bonkbonk'),
+  named.hashtags.join(' '),
+);
+check('caution token tagged as risky', named.hashtags.includes('#RugPull'));
+
+const safeToken = buildShortsScript({
+  kind: 'token',
+  title: 'Pyusd',
+  symbol: 'PYUSD',
+  verdict: 'Safe',
+  score: 96,
+  reasons: [],
+});
+check(
+  'safe token is never tagged like a scam',
+  !safeToken.hashtags.includes('#RugPull') && !safeToken.hashtags.includes('#ScamAlert'),
+  safeToken.hashtags.join(' '),
+);
+check('safe token keeps its chain tag', safeToken.hashtags.includes('#Solana'));
+
+// ---------- Recent-check store (no storage available under Node) ----------
+
+const sampleRecent = {
+  kind: 'token' as const,
+  input: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+  label: 'BONK · 81',
+  verdict: 'Safe',
+  score: 81,
+  at: new Date(0).toISOString(),
+};
+
+check('pushRecent keeps the new entry first', pushRecent(sampleRecent)[0]?.input === sampleRecent.input);
+check(
+  'pushRecent never duplicates the same input',
+  pushRecent(sampleRecent).filter((r) => r.input === sampleRecent.input).length === 1,
+);
+check('loadRecent only returns its own kind', loadRecent('link').every((r) => r.kind === 'link'));
+clearRecent('token');
+check('clearRecent empties that kind', loadRecent('token').length === 0);
 
 console.log('');
 if (failures === 0) {

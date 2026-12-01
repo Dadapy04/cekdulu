@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
 import { copyText } from '../lib/clipboard';
@@ -34,6 +34,8 @@ export default function LinkTab({
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [copied, setCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
+  // Only the newest run may write to the UI (see TokenTab.run).
+  const runId = useRef(0);
 
   async function run(value?: string) {
     const v = (value ?? input).trim();
@@ -41,6 +43,7 @@ export default function LinkTab({
       setEmptyHint(true);
       return;
     }
+    const id = ++runId.current;
     setEmptyHint(false);
     setInput(v);
     setLoading(true);
@@ -50,6 +53,7 @@ export default function LinkTab({
     setCopied(false);
     try {
       const result = checkLink(v);
+      if (runId.current !== id) return;
       setCheck(result);
       onResult(result);
       setRecents(
@@ -63,11 +67,13 @@ export default function LinkTab({
         }),
       );
       const exp = await explainLink(result);
+      if (runId.current !== id) return;
       setExplanation(exp);
     } catch (err) {
+      if (runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
-      setLoading(false);
+      if (runId.current === id) setLoading(false);
     }
   }
 
@@ -103,6 +109,14 @@ export default function LinkTab({
           onChange={(e) => {
             setInput(e.target.value);
             if (emptyHint) setEmptyHint(false);
+          }}
+          onKeyDown={(e) => {
+            // Enter checks the link; Shift+Enter still adds a line for
+            // pasting display text on a second line.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void run();
+            }
           }}
           placeholder="Example: https://airdrop-solana-free.xyz/claim"
           autoCapitalize="off"

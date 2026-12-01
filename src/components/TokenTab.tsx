@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
 import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
@@ -82,6 +82,9 @@ export default function TokenTab({
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [copied, setCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
+  // Only the newest run may write to the UI: pressing Enter mid-scan used
+  // to let an older AI explanation land on top of a newer result.
+  const runId = useRef(0);
 
   async function run(value: string) {
     const v = value.trim();
@@ -89,6 +92,7 @@ export default function TokenTab({
       setEmptyHint(true);
       return;
     }
+    const id = ++runId.current;
     setEmptyHint(false);
     setInput(v);
     setLoading(true);
@@ -98,6 +102,7 @@ export default function TokenTab({
     setCopied(false);
     try {
       const result = await scanToken(v);
+      if (runId.current !== id) return;
       setScan(result);
       onResult(result);
       setRecents(
@@ -111,11 +116,13 @@ export default function TokenTab({
         }),
       );
       const exp = await explainToken(result);
+      if (runId.current !== id) return;
       setExplanation(exp);
     } catch (err) {
+      if (runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
-      setLoading(false);
+      if (runId.current === id) setLoading(false);
     }
   }
 

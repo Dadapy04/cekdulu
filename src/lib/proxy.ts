@@ -181,6 +181,10 @@ export async function getTokenSupplyRaw(mint: string): Promise<bigint | null> {
 export interface DexPair {
   pairAddress: string;
   dexId: string;
+  /** True when the scanned mint is this pair's base token. A pair where the
+   *  mint is only the quote token reports the OTHER token's name, price and
+   *  market cap, so those fields must not be attributed to the mint. */
+  mintIsBase: boolean;
   baseToken: { address: string; name: string; symbol: string };
   quoteToken: { address: string };
   liquidityUsd: number | null;
@@ -227,10 +231,18 @@ export async function fetchDexPair(mint: string): Promise<DexPair | null> {
     );
     if (pairs.length === 0) return null;
     pairs.sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
-    const raw = pairs.find((p) => p.baseToken?.address === mint) ?? pairs[0];
+    // Prefer the deepest pair where this mint is the base token. Falling
+    // back to a quote-side pair keeps its liquidity, volume and age (pair
+    // level, still valid) but marks it, so the caller never shows the
+    // other token's identity as this token's.
+    const asBase = pairs.find((p) => p.baseToken?.address === mint);
+    const asQuote = pairs.find((p) => p.quoteToken?.address === mint);
+    const raw = asBase ?? asQuote;
+    if (raw == null) return null;
     return {
       pairAddress: raw.pairAddress,
       dexId: raw.dexId,
+      mintIsBase: asBase != null,
       baseToken: raw.baseToken ?? { address: mint, name: 'Unknown', symbol: '???' },
       quoteToken: raw.quoteToken ?? { address: '' },
       liquidityUsd: raw.liquidity?.usd ?? null,
