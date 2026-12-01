@@ -180,15 +180,14 @@ body {
 
 .tabs button:focus-visible,
 .btn:focus-visible,
-.chip-btn:focus-visible,
-.link-btn:focus-visible {
-  outline: 2px solid var(--blue);
+.chip-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.82);
   outline-offset: 2px;
 }
 
-/* On the amber button a blue rim reads as a bug — use a light halo. */
-.btn:focus-visible {
-  outline-color: rgba(255, 255, 255, 0.8);
+.link-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 /* ---------- Cards ---------- */
@@ -203,7 +202,9 @@ body {
   padding: 16px;
   margin-bottom: 12px;
   box-shadow: var(--shadow);
-  animation: rise 0.4s var(--ease) both;
+  /* No fill-mode: if animations never run (background paint, static
+     snapshot) the card still shows, instead of staying at opacity 0. */
+  animation: rise 0.4s var(--ease);
 }
 
 .card.result {
@@ -425,7 +426,7 @@ select:focus {
   font-size: 13px;
   font-weight: 700;
   margin-top: 8px;
-  animation: rise 0.25s var(--ease) both;
+  animation: rise 0.25s var(--ease);
 }
 
 /* ---------- Score ---------- */
@@ -462,7 +463,7 @@ select:focus {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 8px;
+  gap: 2px 14px;
   color: var(--muted);
   font-size: 13px;
   margin-top: 3px;
@@ -473,10 +474,11 @@ select:focus {
   white-space: nowrap;
 }
 
-.score-meta .sub span + span::before {
-  content: '·';
-  margin-right: 8px;
-  color: var(--muted-2);
+/* A long domain should break at its own hyphens, never at one lone letter. */
+.score-meta .name.host-name {
+  font-size: 17px;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Badges ---------- */
@@ -771,13 +773,16 @@ ul.flags .flag-label.low {
 }
 
 .link-btn {
-  padding: 6px 8px;
-  margin: -6px -8px -6px 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 8px 10px;
+  margin: -8px -10px -8px 0;
   border: none;
   border-radius: 8px;
   background: none;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   font-family: inherit;
   text-transform: none;
@@ -801,8 +806,10 @@ ul.flags .flag-label.low {
   border: 1px solid var(--border);
   color: var(--text);
   max-width: 100%;
-  padding: 7px 12px;
+  min-height: 40px;
+  padding: 9px 13px;
   font-family: inherit;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

@@ -174,9 +174,7 @@ export default function LinkTab({
               ariaLabel={`Risk score ${check.riskScore} out of 100`}
             />
             <div className="score-meta">
-              <div className="name" style={{ wordBreak: 'break-all' }}>
-                {check.host}
-              </div>
+              <div className="name host-name">{check.host}</div>
               <div className="sub">
                 <span>Heuristic risk score</span>
               </div>
