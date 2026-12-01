@@ -12,10 +12,12 @@ import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
 import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
+import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 
 let failures = 0;
 
-function check(name: string, ok: boolean, detail = ''): void {  if (ok) {
+function check(name: string, ok: boolean, detail = ''): void {
+  if (ok) {
     console.log(`ok   ${name}`);
   } else {
     failures++;
@@ -35,6 +37,12 @@ const LINK_CASES: { input: string; verdict: string }[] = [
   { input: 'http://192.168.1.10/login', verdict: 'High Risk' },
   { input: 'https://phantom-wallet-verify-login.top/seed', verdict: 'High Risk' },
   { input: '[solana.com](https://scammer.xyz)', verdict: 'High Risk' },
+  // A word inside a longer label is not that word (freeCodeCamp is not
+  // "free"), and a parent domain is not a different destination.
+  { input: 'https://freecodecamp.org/learn', verdict: 'Safe' },
+  { input: 'https://docs.solana.com', verdict: 'Safe' },
+  { input: 'https://www.solana.com', verdict: 'Safe' },
+  { input: '[docs.solana.com](https://solana.com)', verdict: 'Safe' },
 ];
 
 for (const c of LINK_CASES) {
@@ -63,6 +71,8 @@ check('fmtUsd millions', fmtUsd(1_500_000) === '$1.50M', fmtUsd(1_500_000));
 check('fmtUsd thousands', fmtUsd(2_500) === '$2.5K', fmtUsd(2_500));
 check('fmtUsd under a thousand', fmtUsd(999) === '$999.00', fmtUsd(999));
 check('fmtUsd tiny price', fmtUsd(0.000123) === '$0.000123', fmtUsd(0.000123));
+check('fmtUsd sub-cent price keeps its digits', fmtUsd(0.001234) === '$0.001234', fmtUsd(0.001234));
+check('fmtUsd tiny price is never "$0."', fmtUsd(1e-11) === '$0.00000000001', fmtUsd(1e-11));
 check('fmtUsd unknown', fmtUsd(null) === '—', fmtUsd(null));
 check('fmtPct one decimal', fmtPct(42.34) === '42.3%', fmtPct(42.34));
 check('fmtPct unknown', fmtPct(null) === '—', fmtPct(null));
@@ -196,6 +206,25 @@ check('blank share param is ignored', parseShareParams('?link=%20%20') === null)
 check('oversized share param is ignored', parseShareParams(`?link=${'a'.repeat(601)}`) === null);
 check('unknown params are ignored', parseShareParams('?foo=bar') === null);
 check('no query string is not a share link', parseShareParams('') === null);
+
+// ---------- Mint-address extraction ----------
+
+const BONK_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+const PYUSD_MINT = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
+
+check('a raw mint is one candidate', extractMints(BONK_MINT).join() === BONK_MINT);
+check('a mint is 32 bytes of base58', isBase58Pubkey(BONK_MINT));
+check('44 base58 characters are not automatically a key', !isBase58Pubkey('1'.repeat(44)));
+check('text with no address yields nothing', extractMints('https://solana.com').length === 0);
+check('the same address is offered once', extractMints(`${BONK_MINT} ${BONK_MINT}`).length === 1);
+const pairThenMint = extractMints(
+  `https://dexscreener.com/solana/${PYUSD_MINT}/${BONK_MINT}`,
+);
+check(
+  'both addresses of a link are offered, in order',
+  pairThenMint[0] === PYUSD_MINT && pairThenMint[1] === BONK_MINT,
+  pairThenMint.join(),
+);
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

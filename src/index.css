@@ -359,10 +359,16 @@ select:focus {
   filter: brightness(0.96);
 }
 
+/* A disabled button either has nothing to submit yet (cursor: not-allowed)
+   or is waiting on a running check (aria-busy → cursor: progress). */
 .btn:disabled {
   opacity: 0.72;
-  cursor: wait;
+  cursor: not-allowed;
   box-shadow: none;
+}
+
+.btn[aria-busy='true']:disabled {
+  cursor: progress;
 }
 
 .btn.secondary {
@@ -832,7 +838,7 @@ ul.flags .flag-label.low {
 
 .chip-btn:disabled {
   opacity: 0.55;
-  cursor: wait;
+  cursor: progress;
 }
 
 .dot {

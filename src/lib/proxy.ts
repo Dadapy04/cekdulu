@@ -323,7 +323,35 @@ export async function checkSellable(
     const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
     if (!res.ok) return null;
     const json = (await res.json()) as { outAmount?: string };
-    return json.outAmount != null && BigInt(json.outAmount) > 0n;
+    // No quote in the answer means "cannot tell", not "cannot sell": a
+    // test that never ran must not be reported as a failed sell.
+    if (json.outAmount == null) return null;
+    return BigInt(json.outAmount) > 0n;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- DexScreener pair → token (pair links) ----------
+
+/** A DexScreener link points at a PAIR, not at a token. Ask DexScreener
+ *  which token that pair trades, so pasting a pair link scans something
+ *  real instead of failing with "not a token mint". Returns null for
+ *  anything DexScreener does not know. */
+export async function fetchPairBaseMint(pairAddress: string): Promise<string | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/pairs/solana/${pairAddress}`,
+      { headers: { Accept: 'application/json' }, signal: ctrl.signal },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as { pairs?: { baseToken?: { address?: string } }[] };
+    const mint = json.pairs?.[0]?.baseToken?.address;
+    return typeof mint === 'string' && mint !== '' ? mint : null;
   } catch {
     return null;
   } finally {

@@ -36,6 +36,7 @@ export default function LinkTab({
   const [emptyHint, setEmptyHint] = useState(false);
   const [check, setCheck] = useState<LinkCheck | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
+  const [explaining, setExplaining] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
@@ -62,6 +63,7 @@ export default function LinkTab({
     setEmptyHint(false);
     setInput(v);
     setLoading(true);
+    setExplaining(false);
     setError(null);
     setCheck(null);
     setExplanation(null);
@@ -82,6 +84,10 @@ export default function LinkTab({
           at: result.checkedAt,
         }),
       );
+      // The address check itself is instant; only the explanation can be
+      // slow, so the form unlocks as soon as the verdict is on screen.
+      setLoading(false);
+      setExplaining(true);
       const exp = await explainLink(result);
       if (runId.current !== id) return;
       setExplanation(exp);
@@ -89,7 +95,10 @@ export default function LinkTab({
       if (runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
-      if (runId.current === id) setLoading(false);
+      if (runId.current === id) {
+        setLoading(false);
+        setExplaining(false);
+      }
     }
   }
 
@@ -148,7 +157,12 @@ export default function LinkTab({
           autoCorrect="off"
           spellCheck={false}
         />
-        <button className="btn" disabled={loading} onClick={() => void run()}>
+        <button
+          className="btn"
+          disabled={loading}
+          aria-busy={loading}
+          onClick={() => void run()}
+        >
           {loading ? 'Checking…' : 'Check Link'}
         </button>
         <div className="btn-row">
@@ -253,7 +267,7 @@ export default function LinkTab({
               <p className="explain">{explanation.text}</p>
             </>
           ) : (
-            loading && (
+            explaining && (
               <p className="loading" role="status">
                 Writing the explanation…
               </p>

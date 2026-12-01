@@ -12,9 +12,11 @@
 // shown as "Safe" while its distribution is unverified.
 
 import { PublicKey } from '@solana/web3.js';
+import { extractMints } from './mintinput';
 import {
   checkSellable,
   fetchDexPair,
+  fetchPairBaseMint,
   fetchRawAccount,
   fetchRugCheck,
   getLargestAccounts,
@@ -22,6 +24,7 @@ import {
   getTokenSupplyRaw,
   readMint,
   type DexPair,
+  type MintInfo,
   type RugCheckInfo,
 } from './proxy';
 
@@ -71,31 +74,9 @@ export interface TokenScan {
 
 // ---------- Input parsing ----------
 
-const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
-function isAddress(s: string): boolean {
-  if (!BASE58_RE.test(s)) return false;
-  try {
-    return new PublicKey(s).toBase58() === s;
-  } catch {
-    return false;
-  }
-}
-
-/** Accept a raw mint address, or a DexScreener / Pump.fun / Birdeye /
- *  Solscan link that contains one. Returns null when nothing looks
- *  like a Solana address. */
-export function extractMint(raw: string): string | null {
-  const s = raw.trim();
-  if (isAddress(s)) return s;
-  // Look for a 32-44 char base58 run anywhere in the text (e.g. inside
-  // a URL path or query string).
-  const candidates = s.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g) ?? [];
-  for (const c of candidates) {
-    if (isAddress(c)) return c;
-  }
-  return null;
-}
+// Addresses are found by ./mintinput: a raw mint, or every address in a
+// pasted link. Which one really is the mint is decided by resolveMint()
+// below, because a DexScreener link carries a PAIR address, not a token.
 
 // ---------- Exclusions (pool vault / burn / exchange wallets) ----------
 
@@ -289,17 +270,51 @@ function verdictFor(score: number): Verdict {
 
 // ---------- Main scan ----------
 
+/** Read the mint and its market pair, trying every address in the input.
+ *  A DexScreener link carries a PAIR address, not a mint, so when none of
+ *  the addresses is a mint the pair is resolved through DexScreener. */
+async function resolveMint(
+  candidates: string[],
+): Promise<{ mint: string; data: MintInfo; pair: DexPair | null }> {
+  let lastError: unknown = null;
+  for (const candidate of candidates.slice(0, 4)) {
+    try {
+      const [data, pair] = await Promise.all([
+        readMint(candidate),
+        fetchDexPair(candidate).catch(() => null),
+      ]);
+      return { mint: candidate, data, pair };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  for (const candidate of candidates.slice(0, 2)) {
+    const mint = await fetchPairBaseMint(candidate);
+    if (mint == null) continue;
+    try {
+      const [data, pair] = await Promise.all([
+        readMint(mint),
+        fetchDexPair(mint).catch(() => null),
+      ]);
+      return { mint, data, pair };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('No valid Solana mint address found in your input.');
+}
+
 export async function scanToken(input: string): Promise<TokenScan> {
-  const mint = extractMint(input);
-  if (mint == null) {
+  const candidates = extractMints(input);
+  if (candidates.length === 0) {
     throw new Error('No valid Solana mint address found in your input.');
   }
 
-  // 1) Mint account + market pair, in parallel.
-  const [mintData, pair] = await Promise.all([
-    readMint(mint),
-    fetchDexPair(mint).catch(() => null),
-  ]);
+  // 1) Mint account + market pair, in parallel. Every address in the
+  //    input is tried until one of them really is a mint.
+  const { mint, data: mintData, pair } = await resolveMint(candidates);
 
   const supplyRaw =
     (await getTokenSupplyRaw(mint)) ??

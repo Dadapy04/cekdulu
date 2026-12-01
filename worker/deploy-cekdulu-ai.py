@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Deploy helper for the CekDulu AI Worker (separate from rugradar-proxy).
+"""Deploy helper for the CheckFirst AI Worker (`cekdulu-ai`, kept separate
+from the `rugradar-proxy` Worker so redeploying one never breaks the other).
 
 Uses the stored custom.cloudflare credential (API token, bearer_header)
 via the dynamic-credential surrogate. The token itself never appears here.
@@ -13,6 +14,7 @@ import json
 import sys
 import urllib.request
 import uuid
+from pathlib import Path
 
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
@@ -20,7 +22,9 @@ from dynamic_credentials import add_surrogate_to_request, read_json_response
 API = "https://api.cloudflare.com/client/v4"
 ALLOWED = ["api.cloudflare.com"]
 SCRIPT_NAME = "cekdulu-ai"
-WORKER_SRC = "/home/hatch/workspace/slayhacks-cekdulu/worker/cekdulu-ai.js"
+# The Worker source sits next to this script, so the helper runs from any
+# checkout instead of one hard-coded machine path.
+WORKER_SRC = Path(__file__).with_name("cekdulu-ai.js")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -54,7 +58,10 @@ def call(method, path, body=None, content_type=None):
 
 
 def cmd_deploy(acct_id):
-    src = open(WORKER_SRC, "rb").read()
+    if not WORKER_SRC.exists():
+        print(f"worker source not found: {WORKER_SRC}")
+        sys.exit(2)
+    src = WORKER_SRC.read_bytes()
     boundary = "----cekdulu-ai-" + uuid.uuid4().hex
     meta = json.dumps({
         "main_module": "worker.js",
@@ -96,7 +103,10 @@ def cmd_get_script(acct_id):
     add_surrogate_to_request(req, "custom.cloudflare", allowed_hosts=ALLOWED)
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as resp:
         body = resp.read()
-    local = open(WORKER_SRC, "rb").read()
+    if not WORKER_SRC.exists():
+        print(f"worker source not found: {WORKER_SRC}")
+        sys.exit(2)
+    local = WORKER_SRC.read_bytes()
     print(json.dumps({
         "http": resp.status,
         "remote_sha256": hashlib.sha256(body).hexdigest()[:16],

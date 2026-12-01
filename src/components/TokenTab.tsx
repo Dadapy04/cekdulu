@@ -46,6 +46,9 @@ function friendlyError(err: unknown): string {
   if (/HTTP 5\d\d/.test(msg)) {
     return 'The data source returned a server error. Try again in a moment.';
   }
+  if (/HTTP 4\d\d/.test(msg)) {
+    return 'The data source rejected the request. Wait a moment and try again.';
+  }
   if (/failed to fetch|networkerror|network error/i.test(msg)) {
     return 'Could not reach the data source. Check your connection and try again.';
   }
@@ -84,6 +87,7 @@ export default function TokenTab({
   const [emptyHint, setEmptyHint] = useState(false);
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
+  const [explaining, setExplaining] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
@@ -110,6 +114,7 @@ export default function TokenTab({
     setEmptyHint(false);
     setInput(v);
     setLoading(true);
+    setExplaining(false);
     setError(null);
     setScan(null);
     setExplanation(null);
@@ -130,6 +135,11 @@ export default function TokenTab({
           at: result.scannedAt,
         }),
       );
+      // Unlock the form as soon as the score is in: the explanation can
+      // take another 15 s (the AI proxy), and the buttons must not stay
+      // disabled while the result is already on screen.
+      setLoading(false);
+      setExplaining(true);
       const exp = await explainToken(result);
       if (runId.current !== id) return;
       setExplanation(exp);
@@ -137,7 +147,10 @@ export default function TokenTab({
       if (runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
-      if (runId.current === id) setLoading(false);
+      if (runId.current === id) {
+        setLoading(false);
+        setExplaining(false);
+      }
     }
   }
 
@@ -183,14 +196,22 @@ export default function TokenTab({
             if (emptyHint) setEmptyHint(false);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void run(input);
+            // Enter checks the token. An IME Enter (composing) submits
+            // nothing, and a keypress during a running check is ignored.
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || loading) return;
+            void run(input);
           }}
           placeholder="Example: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
         />
-        <button className="btn" disabled={loading} onClick={() => void run(input)}>
+        <button
+          className="btn"
+          disabled={loading}
+          aria-busy={loading}
+          onClick={() => void run(input)}
+        >
           {loading ? 'Checking…' : 'Check Token'}
         </button>
         <div className="btn-row">
@@ -359,6 +380,12 @@ export default function TokenTab({
               <li key={r}>{r}</li>
             ))}
           </ul>
+
+          {explaining && (
+            <p className="loading" role="status">
+              Writing the explanation…
+            </p>
+          )}
 
           {explanation != null && (
             <>

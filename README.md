@@ -11,7 +11,9 @@ Indonesian name, *CekDulu*).
 1. **Check Token** — paste a Solana mint address (or a DexScreener / Pump.fun /
    Birdeye / Solscan link) → a 0–100 risk score + a Safe / Caution / High Risk
    verdict + a plain-English explanation. The score is computed live from
-   on-chain data.
+   on-chain data. Every address in a pasted link is tried until one really is a
+   mint, and a DexScreener **pair** link works too: the app asks DexScreener
+   which token that pair trades.
 2. **Check Link** — paste any link → a heuristic verdict (safe vs suspicious) +
    a list of red flags in plain English.
 3. **Make Content** — one tap turns a check result into a Shorts script: the hook
@@ -84,8 +86,8 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
   answer language no longer depends on the model. Editing that file changes
   nothing until the Worker is redeployed:
   `python3 worker/deploy-cekdulu-ai.py deploy <account_id>`
-  (`WORKER_SRC` at the top of that script is a local path — adjust it to where
-  the repository lives).
+  (`WORKER_SRC` resolves to `worker/cekdulu-ai.js` next to that script, so it
+  runs from any checkout).
 - Verified live: the BONK explanation (79 Caution) and the
   `airdrop-solana-free.xyz` link (Caution) both returned HTTP 200 with real text.
 - Lessons: (1) a Worker created through the API has its workers.dev URL off by
@@ -104,8 +106,8 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # tsc -b && vite build (must pass clean)
-npm run test-logic # offline: link verdicts, number formatting, recent-check
-                   # store, and the Shorts script word band (no network)
+npm run test-logic # offline: link verdicts, number formatting, mint-address
+                   # extraction, recent-check store, Shorts word band
 npm run test-scan  # live scan BONK (~79-81) + PYUSD (0), prints the scores
 ```
 

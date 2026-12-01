@@ -32,10 +32,20 @@ const SUSPICIOUS_TLDS = new Set([
   'country', 'kim', 'cricket', 'science', 'men', 'loan', 'racing',
 ]);
 
+// Domains that impersonate a real product when the word appears on a
+// domain that is not that product's own.
 const BRAND_WORDS = [
-  'metamask', 'phantom', 'solana', 'binance', 'coinbase', 'trustwallet',
-  'ledger', 'trezor', 'uniswap', 'pump', 'airdrop', 'giveaway', 'claim',
-  'free', 'bonus', 'reward', 'verify', 'wallet', 'seed', 'mnemonic',
+  'metamask', 'phantom', 'trustwallet', 'solflare', 'backpack', 'solana',
+  'binance', 'coinbase', 'ledger', 'trezor', 'uniswap',
+];
+
+// Lure words. These are not brands, so a domain may legitimately contain
+// one (freecodecamp.org is not "free"), but in crypto they are the words
+// a scam uses to pull people in — so they score lower than a brand, and
+// they are labelled for what they are instead of "impersonation".
+const LURE_WORDS = [
+  'airdrop', 'giveaway', 'claim', 'bonus', 'reward', 'verify', 'wallet',
+  'seed', 'mnemonic', 'free', 'pump', 'gift', 'prize',
 ];
 
 const OFFICIAL_DOMAINS = new Set([
@@ -44,6 +54,24 @@ const OFFICIAL_DOMAINS = new Set([
   'youtube.com', 'google.com', 'facebook.com', 'instagram.com', 'x.com',
   'twitter.com', 'github.com', 'dexscreener.com', 'birdeye.so', 'solscan.io',
 ]);
+
+/** The labels of a host, so a word only matches where it stands on its
+ *  own: "freecodecamp.org" is one label, not "free" + "code" + "camp". */
+function hostLabels(host: string): string[] {
+  return host.replace(/^www\./, '').split(/[.\-]+/).filter((l) => l !== '');
+}
+
+/** The first word of `words` that the host really contains. A long word
+ *  may sit inside a squashed label ("solanaphantom.xyz"); a short one
+ *  may not ("free" inside "freecodecamp"). */
+function findWord(host: string, words: string[]): string | null {
+  for (const label of hostLabels(host)) {
+    for (const word of words) {
+      if (label === word || (word.length >= 6 && label.includes(word))) return word;
+    }
+  }
+  return null;
+}
 
 function isIpHost(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^\[?[0-9a-fA-F:]+\]?$/.test(host) && host.includes(':');
@@ -111,10 +139,18 @@ export function checkLink(raw: string): LinkCheck {
   if (parts.length >= 5) {
     add('medium', 'Stacked subdomains', 'The address has too many subdomains — often used to disguise the real domain.', 15);
   }
-  // Brand word in a non-official domain.
-  const brandHit = BRAND_WORDS.find((b) => host.includes(b));
-  if (brandHit != null && !OFFICIAL_DOMAINS.has(host) && ![...OFFICIAL_DOMAINS].some((d) => host.endsWith(`.${d}`))) {
-    add('medium', 'Impersonates a known brand', `The domain contains "${brandHit}" but is not that brand's official domain — watch out for impersonation.`, 20);
+  // Brand or lure word on a domain that is not the brand's own.
+  const official =
+    OFFICIAL_DOMAINS.has(host) ||
+    [...OFFICIAL_DOMAINS].some((d) => host.endsWith(`.${d}`));
+  const brandHit = findWord(host, BRAND_WORDS);
+  const lureHit = brandHit == null ? findWord(host, LURE_WORDS) : null;
+  if (!official) {
+    if (brandHit != null) {
+      add('medium', 'Impersonates a known brand', `The domain contains "${brandHit}" but is not that brand's official domain — a favourite trick of phishing sites.`, 20);
+    } else if (lureHit != null) {
+      add('low', 'Lure word in the domain', `The domain contains "${lureHit}" — the kind of word used to pull people into a fake giveaway or wallet check.`, 12);
+    }
   }
   // Plain http (no TLS).
   if (u.protocol === 'http:') {
@@ -132,8 +168,17 @@ export function checkLink(raw: string): LinkCheck {
   // Display text shows a different domain than the real href.
   if (displayText != null) {
     const shown = /(?:https?:\/\/)?([a-z0-9.-]+\.[a-z]{2,})/i.exec(displayText);
-    if (shown && !host.endsWith(shown[1].toLowerCase())) {
-      add('high', 'Display text ≠ real destination', `The text shows ${shown[1]}, but the link actually goes to ${host}. This is a classic phishing trick.`, 40);
+    const shownHost = shown?.[1].toLowerCase().replace(/\.+$/, '') ?? null;
+    // The same site under a parent or child domain is not a mismatch:
+    // "[docs.solana.com](https://solana.com)" goes to the same place.
+    const bare = host.replace(/^www\./, '');
+    const related =
+      shownHost != null &&
+      (shownHost === bare ||
+        bare.endsWith(`.${shownHost}`) ||
+        shownHost.endsWith(`.${bare}`));
+    if (shownHost != null && !related) {
+      add('high', 'Display text ≠ real destination', `The text shows ${shownHost}, but the link actually goes to ${host}. This is a classic phishing trick.`, 40);
     }
   }
 
