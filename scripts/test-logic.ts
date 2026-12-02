@@ -1172,6 +1172,23 @@ check(
 );
 check('never more than four steps', crowded.length === 4, String(crowded.length));
 
+check(
+  'a pending deep check never claims the token is clean',
+  nextSteps(calmScan, null, true)[0].action === 'Waiting on the deeper checks',
+  nextSteps(calmScan, null, true)[0].action,
+);
+
+const unverifiedHoldersScan = {
+  ...calmScan,
+  holdersUnavailable: true,
+  top10SharePct: null,
+} as unknown as TokenScan;
+check(
+  'an unread holder table is never called healthy',
+  nextSteps(unverifiedHoldersScan, null)[0].because.includes('unverified'),
+  nextSteps(unverifiedHoldersScan, null)[0].because,
+);
+
 // ---------- Recent-check store (no storage available under Node) ----------
 
 const sampleRecent = {

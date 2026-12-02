@@ -20,6 +20,7 @@ import SellTest from './SellTest';
 import DeepChecks from './DeepChecks';
 import WalletCheck from './WalletCheck';
 import NextSteps from './NextSteps';
+import { nextSteps } from '../lib/nextsteps';
 import { deepenToken, type DeepCheck } from '../lib/deep';
 import { sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
@@ -222,11 +223,20 @@ export default function TokenTab({
 
   async function copySummary() {
     if (scan == null) return;
+    const steps = nextSteps(scan, deep, deepBusy);
+    const loss = scan.sell.roundTripLossPct;
     const lines = [
       `CheckFirst — ${scan.name} (${scan.symbol})`,
       `Score ${scan.score}/100 · ${scan.verdict}`,
+      `Sell test: ${sellStatusLabel(scan.sell.status)}${
+        loss != null ? ` (a $${scan.sell.testUsd.toFixed(2)} round trip costs ${loss.toFixed(1)}%)` : ''
+      }`,
+      ...(scan.top10SharePct != null
+        ? [`Top-10 holders ${scan.top10SharePct.toFixed(1)}% of supply`]
+        : []),
+      ...(steps.length > 0 ? [`Check next: ${steps[0].action} — ${steps[0].because}`] : []),
+      ...(scan.reasons.length > 0 ? [`Why: ${scan.reasons.slice(0, 2).join(' ')}`] : []),
       `Mint: ${scan.mint}`,
-      ...(scan.reasons.length > 0 ? [`Why: ${scan.reasons.slice(0, 3).join(' ')}`] : []),
       'Not financial advice — check first, trust later.',
     ];
     if (await copyText(lines.join('\n'))) {
@@ -743,7 +753,7 @@ export default function TokenTab({
         </details>
       )}
 
-      <details className="card how">
+      <details className="card how" hidden={mode === 'wallet'}>
         <summary>How the score works</summary>        <div className="how-body">
           <p className="hint">
             100 points, computed in your browser from live on-chain data. No fake scores:

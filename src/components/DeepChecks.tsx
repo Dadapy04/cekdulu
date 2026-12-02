@@ -50,6 +50,11 @@ function BundleBody({ bundle }: { bundle: BundleReport }) {
                 ))}
               </div>
             )}
+            {group.size > 1 && (
+              <p className="mono" style={{ margin: '0 0 8px', lineHeight: 1.6 }}>
+                {(group.owners.length > 0 ? group.owners : group.holders).map(short).join(' · ')}
+              </p>
+            )}
           </div>
         ))}
       </div>

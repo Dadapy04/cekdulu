@@ -12,7 +12,7 @@ export default function NextSteps({
   deep: DeepCheck | null;
   busy: boolean;
 }) {
-  const steps = nextSteps(scan, deep);
+  const steps = nextSteps(scan, deep, busy);
   return (
     <>
       <h3>What to check next</h3>

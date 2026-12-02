@@ -319,7 +319,15 @@ async function resolveMint(
     : new Error('No valid Solana mint address found in your input.');
 }
 
-export async function scanToken(input: string): Promise<TokenScan> {
+export interface ScanOptions {
+  /** Skip the two reads that do not score anything: the Jupiter sell
+   *  simulation and RugCheck. The wallet check uses this to score many tokens
+   *  quickly — the 0-100 score is identical either way, because neither read
+   *  is part of it. */
+  light?: boolean;
+}
+
+export async function scanToken(input: string, options: ScanOptions = {}): Promise<TokenScan> {
   const candidates = extractMints(input);
   if (candidates.length === 0) {
     throw new Error('No valid Solana mint address found in your input.');
@@ -376,11 +384,15 @@ export async function scanToken(input: string): Promise<TokenScan> {
 
   // 4) Holders + the sell simulation + Token-2022 + RugCheck, in parallel.
   //    The simulation is two read-only Jupiter quotes — nothing is signed.
+  //    A light scan skips the two reads that do not score.
+  const light = options.light === true;
   const [largest, sell, token2022, rugcheck] = await Promise.all([
     getLargestAccounts(mint),
-    simulateSell(mint, mintData.decimals).catch((): SellReport => SELL_NOT_RUN),
+    light
+      ? Promise.resolve(SELL_NOT_RUN)
+      : simulateSell(mint, mintData.decimals).catch((): SellReport => SELL_NOT_RUN),
     checkToken2022(mint).catch(() => null),
-    fetchRugCheck(mint),
+    light ? Promise.resolve(null) : fetchRugCheck(mint),
   ]);
 
   // Holder concentration (BigInt math so huge supplies stay exact).

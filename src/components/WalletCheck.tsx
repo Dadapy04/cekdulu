@@ -179,6 +179,10 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               ? 'weighted by what each holding is worth.'
               : 'the plain average of the scored tokens, because prices were not available.'}
           </p>
+          <p className="fetch-note">
+            Each row uses the same score model as Check Token. To keep this quick, a row is
+            scored without the sell test and RugCheck — open the token for those.
+          </p>
           {report.summary.worst != null && (
             <p className="warn-hint">
               Weakest holding: {report.summary.worst.symbol ?? short(report.summary.worst.mint)} at{' '}

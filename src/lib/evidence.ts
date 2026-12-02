@@ -76,10 +76,11 @@ export function evidenceBlock(evidence: EvidenceLine[]): string {
 export function tokenPrompt(evidence: EvidenceLine[]): string {
   return (
     'Answer in English only. Explain this Solana token check in simple English anyone can follow, ' +
-    'in at most 5 short sentences.\n' +
+    'in at most four short sentences.\n' +
     'Use ONLY the figures in DATA below, and quote them exactly as they are written. ' +
     'If a figure you want is not in DATA, write "not available" instead of estimating. ' +
-    'Never invent a number. Do not repeat wallet addresses.\n' +
+    'Never invent a number, never add one that is not in DATA, and do not repeat wallet ' +
+    'addresses or the data block itself.\n' +
     'DATA:\n' +
     evidenceBlock(evidence)
   );

@@ -46,7 +46,9 @@ export async function scanWallet(
   onProgress?.(0, targets.length);
   for (const holding of targets) {
     try {
-      const scan = await scanToken(holding.mint);
+      // A light scan: the sell test and RugCheck do not score anything, and
+      // they would double the time this takes on a phone.
+      const scan = await scanToken(holding.mint, { light: true });
       const price = prices[holding.mint];
       rows.push({
         ...holding,

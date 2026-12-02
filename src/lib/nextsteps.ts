@@ -27,7 +27,12 @@ export const MAX_STEPS = 4;
 
 const RANK: Record<NextStep['level'], number> = { high: 0, medium: 1, info: 2 };
 
-export function nextSteps(scan: TokenScan, deep: DeepCheck | null): NextStep[] {
+export function nextSteps(
+  scan: TokenScan,
+  deep: DeepCheck | null,
+  /** True while the deeper checks are still being read. */
+  pending = false,
+): NextStep[] {
   const steps: NextStep[] = [];
   const sell = scan.sell;
 
@@ -137,12 +142,22 @@ export function nextSteps(scan: TokenScan, deep: DeepCheck | null): NextStep[] {
   }
 
   if (steps.length === 0) {
-    steps.push({
-      level: 'info',
-      action: 'Nothing here needs fixing — check the team and the plan next',
-      because:
-        'This check found no red flag: the authorities are off and the distribution and liquidity held up.',
-    });
+    steps.push(
+      pending
+        ? {
+            level: 'info',
+            action: 'Waiting on the deeper checks',
+            because:
+              'Holder groups, the creator and the lock are still being read — this list grows as they land.',
+          }
+        : {
+            level: 'info',
+            action: 'Nothing here needs fixing — check the team and the plan next',
+            because: scan.holdersUnavailable
+              ? 'The authorities are off, but holder data could not be read, so the distribution is still unverified.'
+              : 'This check found no red flag: the authorities are off and the distribution and liquidity held up.',
+          },
+    );
   }
 
   return steps.sort((a, b) => RANK[a.level] - RANK[b.level]).slice(0, MAX_STEPS);
