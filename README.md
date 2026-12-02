@@ -38,6 +38,12 @@ by side. Only the score and the smaller top-10 share get a "better" highlight â€
 an unknown value never wins. With the second input empty the single check runs
 exactly as before.
 
+A token result also ends with **"What to check next"**: at most four concrete
+checks, each with the figure that triggered it â€” a sell quote that never came
+back, an active mint authority, one group holding most of the supply, a creator
+whose other tokens are rugged, a pool nobody locked. They are checks to make,
+never advice to buy.
+
 ### Share links
 
 Every result has a "Copy share link". The link carries only the input, so

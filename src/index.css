@@ -1263,3 +1263,86 @@ details.chart .chart-body iframe {
   outline-offset: -2px;
   border-radius: 8px;
 }
+
+
+/* ---------- What to check next ---------- */
+
+ol.next-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 8px 0 10px;
+  padding: 0;
+}
+
+ol.next-steps li.next-step {
+  position: relative;
+  counter-increment: step;
+  padding: 10px 12px 10px 44px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted-2);
+  border-radius: 10px;
+  background: rgba(24, 33, 49, 0.5);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+ol.next-steps li.next-step::before {
+  content: counter(step);
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+ol.next-steps li.next-step.high {
+  border-left-color: var(--red);
+}
+
+ol.next-steps li.next-step.high::before {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+ol.next-steps li.next-step.medium {
+  border-left-color: var(--amber);
+}
+
+ol.next-steps li.next-step.medium::before {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+ol.next-steps .step-action {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+ol.next-steps .step-because {
+  display: block;
+  color: #cfd8e6;
+}
+
+/* A number in the sell test that is worth a second look. */
+.value-risk {
+  color: var(--red);
+}
+
+.value-warn {
+  color: var(--amber);
+}
+
+.value-ok {
+  color: var(--green);
+}

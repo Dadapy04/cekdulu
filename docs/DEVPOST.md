@@ -157,6 +157,10 @@ tell anyone what to buy. It tells them what to check first.
   figure the evidence does not contain means the draft is thrown away and the
   built-in template, which quotes the same numbers, is used instead. A figure
   the check could not get is written as "not available", never invented.
+- **It says what to check next.** Every token result ends with at most four
+  concrete steps, each naming the figure that triggered it — no sell quote, a
+  bundle holding most of the supply, a creator whose other tokens are rugged, a
+  pool nobody locked. They are checks to make, never advice to buy.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 

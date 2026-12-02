@@ -18,6 +18,7 @@ import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
 import {
   assessSell,
+  fmtUsdFine,
   parseQuote,
   readImpactPct,
   sellStatusLabel,
@@ -40,6 +41,8 @@ import {
   tokenPrompt,
   type EvidenceLine,
 } from '../src/lib/evidence';
+import { nextSteps } from '../src/lib/nextsteps';
+import type { DeepCheck } from '../src/lib/deep';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -1042,6 +1045,132 @@ check(
   'an unsupported figure would have been caught in that template',
   !auditCitations('... and 97% of supply is locked.', builtEvidence).ok,
 );
+
+// ---------- What to check next ----------
+
+check('a whole dollar reads as a dollar', fmtUsdFine(1) === '$1.00', fmtUsdFine(1));
+check('a round trip keeps two decimals', fmtUsdFine(0.99) === '$0.99', fmtUsdFine(0.99));
+check('a tiny value keeps its digits', fmtUsdFine(0.9871) === '$0.9871', fmtUsdFine(0.9871));
+check('an unknown amount stays a dash', fmtUsdFine(null) === '—');
+
+const calmScan = {
+  sell: {
+    status: 'ok',
+    testUsd: 1,
+    buyTokens: 1,
+    sellUsd: 0.99,
+    buyImpactPct: 0,
+    sellImpactPct: 0,
+    roundTripLossPct: 1,
+    warning: null,
+    note: null,
+  },
+  mintAuthorityRevoked: true,
+  freezeAuthorityRevoked: true,
+  top1SharePct: 9,
+  top10SharePct: 20,
+  liquidityUsd: 500_000,
+} as unknown as TokenScan;
+
+const calm = nextSteps(calmScan, null);
+check(
+  'a clean check still gives one honest step',
+  calm.length === 1 && calm[0].level === 'info',
+  JSON.stringify(calm),
+);
+
+const blockedScan = {
+  ...calmScan,
+  sell: { ...calmScan.sell, status: 'blocked' },
+} as unknown as TokenScan;
+check(
+  'a blocked sell is the first thing to fix',
+  nextSteps(blockedScan, null)[0].action === 'Do not buy this one',
+  nextSteps(blockedScan, null)[0].action,
+);
+
+const bundledDeep = {
+  bundle: {
+    groups: [],
+    biggest: {
+      key: 'k',
+      holders: ['a', 'b', 'c'],
+      owners: ['x', 'y', 'z'],
+      size: 3,
+      sharePct: 62.5,
+      signals: ['funder'],
+    },
+    flag: true,
+    band: 'dominant',
+    devWallet: null,
+    missing: { owner: 0, origin: 0 },
+    notes: [],
+  },
+  creator: null,
+  lock: null,
+  notes: [],
+} as unknown as DeepCheck;
+
+const bundledSteps = nextSteps(calmScan, bundledDeep);
+check(
+  'a bundle is urgent and names its share',
+  bundledSteps[0].level === 'high' && bundledSteps[0].because.includes('62.5%'),
+  bundledSteps[0].because,
+);
+
+const ruggedDeep = {
+  bundle: null,
+  creator: {
+    creator: 'DEV',
+    source: 'mint-authority',
+    tokens: [
+      { mint: 'A', status: 'rugged', evidence: '', liquidityUsd: null, change24hPct: null },
+      { mint: 'B', status: 'dead', evidence: '', liquidityUsd: null, change24hPct: null },
+    ],
+    txScanned: 2,
+    note: null,
+  },
+  lock: null,
+  notes: [],
+} as unknown as DeepCheck;
+check(
+  'a rugged creator is called out',
+  nextSteps(calmScan, ruggedDeep)[0].action.includes('creator'),
+  nextSteps(calmScan, ruggedDeep)[0].action,
+);
+
+const unlockedDeep = {
+  bundle: null,
+  creator: null,
+  lock: {
+    status: 'unlocked',
+    lpMint: 'LP',
+    burnedPct: 0,
+    lockedPct: 0,
+    largestHolderPct: 96,
+    unlockAt: null,
+    summary: 'No lock reported and nothing burned — the liquidity can be pulled.',
+    note: null,
+  },
+  notes: [],
+} as unknown as DeepCheck;
+check(
+  'an unlocked pool is urgent',
+  nextSteps(calmScan, unlockedDeep)[0].level === 'high',
+  nextSteps(calmScan, unlockedDeep)[0].action,
+);
+
+const crowdedDeep = { ...bundledDeep, creator: ruggedDeep.creator, lock: unlockedDeep.lock };
+const crowded = nextSteps(
+  { ...calmScan, mintAuthorityRevoked: false, freezeAuthorityRevoked: false } as unknown as TokenScan,
+  crowdedDeep,
+);
+check(
+  'the urgent steps come first',
+  crowded[0].level === 'high' && crowded[crowded.length - 1].level !== 'high',
+  crowded.map((step) => step.level).join(),
+);
+check('never more than four steps', crowded.length === 4, String(crowded.length));
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

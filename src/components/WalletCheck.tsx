@@ -18,6 +18,9 @@ function short(address: string): string {
   return address.length > 10 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
+/** A wallet can hold dozens of tokens; the list shows the ones worth money. */
+const HOLDING_ROWS = 20;
+
 /** Check a whole wallet: every token it holds, the largest ones scored with
  *  the same token check, and one verdict for the wallet. */
 export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: string) => void }) {
@@ -138,28 +141,38 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
           </div>
 
           <h3>Tokens held</h3>
-          {report.rows.map((row) => (
-            <button
-              type="button"
-              className="holder-btn"
-              key={row.mint}
-              onClick={() => onOpenToken(row.mint)}
-              title={`Check ${row.mint}`}
-            >
-              <span>
-                {row.symbol ?? short(row.mint)}
-                <br />
-                <span className="mono">{short(row.mint)}</span>
-              </span>
-              <span style={{ textAlign: 'right' }}>
-                {fmtTokens(row.amount)}
-                <br />
-                <span className={`badge ${tone(row.verdict)}`}>
-                  {row.score != null ? `${row.score}/100` : 'not scored'}
+          {report.holdings.slice(0, HOLDING_ROWS).map((holding) => {
+            const row = report.rows.find((candidate) => candidate.mint === holding.mint);
+            return (
+              <button
+                type="button"
+                className="holder-btn"
+                key={holding.mint}
+                onClick={() => onOpenToken(holding.mint)}
+                title={`Check ${holding.mint}`}
+              >
+                <span>
+                  {row?.symbol ?? short(holding.mint)}
+                  <br />
+                  <span className="mono">{short(holding.mint)}</span>
                 </span>
-              </span>
-            </button>
-          ))}
+                <span style={{ textAlign: 'right' }}>
+                  {fmtTokens(holding.amount)}
+                  <br />
+                  <span className={`badge ${tone(row?.verdict ?? null)}`}>
+                    {row?.score != null ? `${row.score}/100` : 'not checked'}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {report.holdings.length > HOLDING_ROWS && (
+            <p className="fetch-note">
+              {report.holdings.length - HOLDING_ROWS} smaller holding
+              {report.holdings.length - HOLDING_ROWS === 1 ? ' is' : 's are'} not listed — every
+              token above is listed by what it is worth, so these are the smallest ones.
+            </p>
+          )}
           <p className="hint" style={{ marginTop: 8 }}>
             Tap a holding to run the full token check on it. The overall verdict is{' '}
             {report.summary.basis === 'value'

@@ -196,10 +196,12 @@ export function fmtTokens(n: number | null | undefined): string {
   return '0';
 }
 
-/** USDC with enough decimals that a 1% round trip is visible. */
+/** USDC with enough decimals that a 1% round trip is visible — but a round
+ *  number stays a round number ("$1.00", not "$1.000"). */
 export function fmtUsdFine(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—';
   if (n >= 1000) return `$${n.toFixed(0)}`;
-  if (n >= 1) return `$${n.toFixed(3)}`;
+  const two = n.toFixed(2);
+  if (Math.abs(Number(two) - n) < 1e-9) return `$${two}`;
   return `$${n.toFixed(4)}`;
 }

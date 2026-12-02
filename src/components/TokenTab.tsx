@@ -19,6 +19,7 @@ import {
 import SellTest from './SellTest';
 import DeepChecks from './DeepChecks';
 import WalletCheck from './WalletCheck';
+import NextSteps from './NextSteps';
 import { deepenToken, type DeepCheck } from '../lib/deep';
 import { sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
@@ -579,7 +580,7 @@ export default function TokenTab({
               </div>
             </div>
             <div className="stat">
-              <div className="k">Sell test</div>
+              <div className="k">Sell quote</div>
               <div className="v">{sellStatusLabel(scan.sell.status)}</div>
             </div>
             <div
@@ -646,6 +647,8 @@ export default function TokenTab({
               <li key={r}>{r}</li>
             ))}
           </ul>
+
+          <NextSteps scan={scan} deep={deep} busy={deepBusy} />
 
           {explaining && (
             <p className="loading" role="status">

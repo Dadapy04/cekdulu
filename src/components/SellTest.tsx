@@ -41,7 +41,7 @@ export default function SellTest({ sell, symbol }: { sell: SellReport; symbol: s
       {loss != null && (
         <div className="holder-row">
           <span>Round trip cost</span>
-          <span>
+          <span className={loss >= 25 ? 'value-risk' : loss >= 5 ? 'value-warn' : 'value-ok'}>
             {loss <= 0 ? '+' : '−'}
             {Math.abs(loss).toFixed(2)}%
           </span>
