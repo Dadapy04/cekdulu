@@ -161,7 +161,8 @@ tell anyone what to buy. It tells them what to check first.
   largest holder, LP lock, mint and freeze state, the sell test — every number
   in the answer is checked against that block before it is shown, and the block
   also says what a figure *means* (a revoked authority is good news, 30 of 30 is
-  full marks), so the model cannot call full marks a risk. A
+  full marks, a part that lost points is only partly met), so the model cannot
+  call full marks a risk, or a half-met part a strength. A
   figure the evidence does not contain means the draft is thrown away and the
   built-in template, which quotes the same numbers, is used instead. A figure
   the check could not get is written as "not available", never invented.

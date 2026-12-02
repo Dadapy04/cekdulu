@@ -77,16 +77,15 @@ export function evidenceBlock(evidence: EvidenceLine[]): string {
 export function tokenPrompt(evidence: EvidenceLine[]): string {
   return (
     'Answer in English only. Explain this Solana token check in simple English anyone can follow, ' +
-    'in at most four short sentences, and start straight with the explanation, not with a preamble.\n' +
+    'in at most four short sentences, and start straight with the explanation.\n' +
     'Use ONLY the figures in DATA below, and quote them exactly as they are written. ' +
     'If a figure you want is not in DATA, write "not available" instead of estimating. ' +
     'Never invent a number, never add one that is not in DATA, and do not repeat wallet ' +
     'addresses or the data block itself.\n' +
     'What the figures mean: a REVOKED mint or freeze authority is good news — nobody can ' +
     'print supply or freeze a balance — and it is never a risk. Each score is the points ' +
-    'earned out of the best possible, so 20 of 20 or 30 of 30 is full marks; only a part ' +
-    'far below its own best is a concern. Do not call a part a concern when it earned ' +
-    'most of its points.\n' +
+    'earned out of the best possible: 20 of 20 or 30 of 30 is full marks, and a part that ' +
+    'lost points is only partly met, so never call it high, strong or a strength.\n' +
     'DATA:\n' +
     evidenceBlock(evidence)
   );
