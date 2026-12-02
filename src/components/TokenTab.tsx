@@ -16,6 +16,8 @@ import {
   scoreDrop,
   type WatchedItem,
 } from '../lib/watchlist';
+import SellTest from './SellTest';
+import { sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
 import HolderBar from './HolderBar';
 
@@ -520,10 +522,8 @@ export default function TokenTab({
               </div>
             </div>
             <div className="stat">
-              <div className="k">Sellable (Jupiter)</div>
-              <div className="v">
-                {scan.sellable == null ? 'Unknown' : scan.sellable ? 'Yes' : 'No (test failed)'}
-              </div>
+              <div className="k">Sell test</div>
+              <div className="v">{sellStatusLabel(scan.sell.status)}</div>
             </div>
             <div
               className="stat"
@@ -543,6 +543,8 @@ export default function TokenTab({
               </div>
             </div>
           </div>
+
+          <SellTest sell={scan.sell} symbol={scan.symbol} />
 
           {scan.topHolders.length > 0 && (
             <>
