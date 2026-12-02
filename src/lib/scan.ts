@@ -105,10 +105,10 @@ const TOKEN_2022_PROGRAM_ID = new PublicKey('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqC
 const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
   'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
 );
-const INCINERATOR = '1nc1nerator11111111111111111111111111111111';
+export const INCINERATOR = '1nc1nerator11111111111111111111111111111111';
 
 /** Associated token account for (owner, mint). Pure PDA derivation. */
-function ataAddress(owner: string, mint: string): string {
+export function ataAddress(owner: string, mint: string): string {
   const [pda] = PublicKey.findProgramAddressSync(
     [new PublicKey(owner).toBytes(), TOKEN_PROGRAM_ID.toBytes(), new PublicKey(mint).toBytes()],
     ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -190,13 +190,15 @@ interface PoolVaults {
   quoteVault: string;
   baseMint: string;
   quoteMint: string;
+  /** The pool's liquidity-token mint, for the lock proof. */
+  lpMint: string;
 }
 
 function readPubkeyAt(data: Uint8Array, off: number): string {
   return new PublicKey(data.subarray(off, off + 32)).toBase58();
 }
 
-async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
+export async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
   const raw = await fetchRawAccount(pair.pairAddress);
   if (raw == null) return null;
   const zero = '11111111111111111111111111111111';
@@ -207,6 +209,7 @@ async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
         quoteVault: readPubkeyAt(raw.data, 368),
         baseMint: readPubkeyAt(raw.data, 400),
         quoteMint: readPubkeyAt(raw.data, 432),
+        lpMint: readPubkeyAt(raw.data, 464),
       };
       if (v.baseVault === zero) return null;
       if (v.baseMint !== pair.baseToken.address) return null;
@@ -219,6 +222,7 @@ async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
         quoteVault: readPubkeyAt(raw.data, 171),
         baseMint: readPubkeyAt(raw.data, 43),
         quoteMint: readPubkeyAt(raw.data, 75),
+        lpMint: readPubkeyAt(raw.data, 107),
       };
       if (v.baseVault === zero) return null;
       if (v.baseMint !== pair.baseToken.address) return null;

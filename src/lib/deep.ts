@@ -8,9 +8,12 @@
 
 import {
   fetchDexPair,
+  getAccountAmountRaw,
+  getLargestAccounts,
   getOldestActivity,
   getSignatures,
   getTokenAccountOwner,
+  getTokenSupplyRaw,
   getTransactionFacts,
 } from './proxy';
 import { clusterHolders, type BundleReport, type HolderFact } from './bundle';
@@ -22,13 +25,16 @@ import {
   type CreatorToken,
   type MarketFacts,
 } from './creator';
-import type { TokenScan } from './scan';
+import { INCINERATOR, ataAddress, readPoolVaults, type TokenScan } from './scan';
+import { lpLockState, pctOf, type LockReport } from './lockproof';
 
 export interface DeepCheck {
   /** The top ten holders, grouped where they look like one buyer. */
   bundle: BundleReport | null;
   /** Who made this token, and what their other tokens look like now. */
   creator: CreatorReport | null;
+  /** Whether the liquidity is burned or locked, and what proves it. */
+  lock: LockReport | null;
   /** What could not be done, in plain words. */
   notes: string[];
 }
@@ -203,6 +209,42 @@ async function creatorHistory(scan: TokenScan): Promise<CreatorReport> {
   return summariseCreator(found.creator, found.source, tokens, opened.length);
 }
 
+// ---------- Liquidity lock proof ----------
+
+/** Prove the lock from the chain: the LP mint comes from the pool state, the
+ *  supply from the mint, and the incinerator's balance from its own token
+ *  account. A locker's percentage is only ever reported, never trusted as
+ *  proof on its own. */
+async function liquidityLock(scan: TokenScan): Promise<LockReport> {
+  const pair = await fetchDexPair(scan.mint).catch(() => null);
+  const vaults = pair != null ? await readPoolVaults(pair).catch(() => null) : null;
+  const lpMint = vaults?.lpMint ?? null;
+  const lockedPct = scan.rugcheck?.lockerPct ?? null;
+
+  if (lpMint == null) {
+    return lpLockState({ lpMint: null, burnedPct: null, lockedPct, largestHolderPct: null, unlockAt: null });
+  }
+
+  const supply = await getTokenSupplyRaw(lpMint).catch(() => null);
+  let burnAta: string | null = null;
+  try {
+    burnAta = ataAddress(INCINERATOR, lpMint);
+  } catch {
+    burnAta = null;
+  }
+  const [burnedRaw, largest] = await Promise.all([
+    burnAta != null ? getAccountAmountRaw(burnAta).catch(() => null) : Promise.resolve(null),
+    getLargestAccounts(lpMint).catch(() => null),
+  ]);
+
+  const burnedPct = pctOf(burnedRaw, supply);
+  const outside = (largest ?? []).filter((a) => a.address !== burnAta);
+  const biggest = outside.reduce((max, a) => (a.amount > max ? a.amount : max), 0n);
+  const largestHolderPct = outside.length > 0 ? pctOf(biggest, supply) : null;
+
+  return lpLockState({ lpMint, burnedPct, lockedPct, largestHolderPct, unlockAt: null });
+}
+
 /** Everything the deeper pass found. Runs after the score, on its own. */
 export async function deepenToken(scan: TokenScan): Promise<DeepCheck> {
   const notes: string[] = [];
@@ -210,9 +252,15 @@ export async function deepenToken(scan: TokenScan): Promise<DeepCheck> {
     notes.push('The holder groups could not be built in this check.');
     return null;
   });
-  const creator = await creatorHistory(scan).catch(() => {
-    notes.push("The creator's history could not be read in this check.");
-    return null;
-  });
-  return { bundle, creator, notes };
+  const [creator, lock] = await Promise.all([
+    creatorHistory(scan).catch(() => {
+      notes.push("The creator's history could not be read in this check.");
+      return null;
+    }),
+    liquidityLock(scan).catch(() => {
+      notes.push('The liquidity lock could not be checked in this check.');
+      return null;
+    }),
+  ]);
+  return { bundle, creator, lock, notes };
 }

@@ -24,6 +24,7 @@ import {
 } from '../src/lib/sellquote';
 import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/bundle';
 import { classifyTokenStatus, statusEvidence, statusLabel, summariseCreator } from '../src/lib/creator';
+import { lockLabel, lpLockState, pctOf } from '../src/lib/lockproof';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -761,6 +762,105 @@ check(
   'a specific reason is kept instead of the generic one',
   summariseCreator(null, null, [], 0, 'This token has too many transactions.').note ===
     'This token has too many transactions.',
+);
+
+// ---------- Liquidity lock proof ----------
+
+const burnedLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 100,
+  lockedPct: null,
+  largestHolderPct: 0,
+  unlockAt: null,
+});
+check(
+  'LP in the incinerator is proven burned',
+  burnedLock.status === 'burned' && burnedLock.note === null,
+  burnedLock.status,
+);
+
+const fullLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 0,
+  lockedPct: 100,
+  largestHolderPct: 0,
+  unlockAt: null,
+});
+check('a full locker lock is locked', fullLock.status === 'locked', fullLock.status);
+check(
+  'a lock without a published date is called unverified',
+  fullLock.note != null && /unverified/i.test(fullLock.note),
+  String(fullLock.note),
+);
+
+const datedLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 0,
+  lockedPct: 100,
+  largestHolderPct: 0,
+  unlockAt: '2027-01-02',
+});
+check(
+  'a published unlock date is shown',
+  datedLock.summary.includes('2027-01-02') && datedLock.note === null,
+  datedLock.summary,
+);
+
+const halfLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 0,
+  lockedPct: 45,
+  largestHolderPct: 55,
+  unlockAt: null,
+});
+check(
+  'some of the LP protected is partial',
+  halfLock.status === 'partial' && halfLock.summary.includes('45.0%'),
+  halfLock.summary,
+);
+
+const openLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 0,
+  lockedPct: 0,
+  largestHolderPct: 80,
+  unlockAt: null,
+});
+check(
+  'nothing protected is unlocked',
+  openLock.status === 'unlocked' && openLock.summary.includes('80.0%'),
+  openLock.summary,
+);
+
+const unknownLock = lpLockState({
+  lpMint: null,
+  burnedPct: null,
+  lockedPct: null,
+  largestHolderPct: null,
+  unlockAt: null,
+});
+check(
+  'missing data is unverified, never locked',
+  unknownLock.status === 'unverified' && /unverified/i.test(unknownLock.summary),
+  unknownLock.summary,
+);
+check('an unknown vault says why', (unknownLock.note ?? '').includes('not derived'), String(unknownLock.note));
+
+check(
+  'pctOf is exact on raw amounts',
+  pctOf(100n, 100n) === 100 && pctOf(1n, 3n) === 33.33,
+  String(pctOf(1n, 3n)),
+);
+check(
+  'pctOf refuses an unknown or empty supply',
+  pctOf(null, 1n) === null && pctOf(1n, 0n) === null && pctOf(1n, null) === null,
+);
+check('pctOf clamps above the whole supply', pctOf(200n, 100n) === 100, String(pctOf(200n, 100n)));
+check(
+  'lock labels are plain words',
+  lockLabel('unverified') === 'Unverified' &&
+    lockLabel('burned') === 'LP burned' &&
+    lockLabel('partial') === 'Partly locked',
 );
 
 // ---------- Recent-check store (no storage available under Node) ----------

@@ -1,6 +1,7 @@
 import { fmtPct } from '../lib/format';
 import { signalLabel, type BundleReport } from '../lib/bundle';
 import { statusLabel, type CreatorReport, type TokenStatus } from '../lib/creator';
+import { lockLabel, type LockReport } from '../lib/lockproof';
 import type { DeepCheck } from '../lib/deep';
 
 function short(address: string): string {
@@ -110,12 +111,54 @@ function CreatorBody({ creator }: { creator: CreatorReport }) {
   );
 }
 
+function lockTone(status: LockReport['status']): string {
+  if (status === 'burned' || status === 'locked') return 'safe';
+  if (status === 'partial') return 'caution';
+  if (status === 'unlocked') return 'risk';
+  return 'neutral';
+}
+
+function LockSection({ lock }: { lock: LockReport }) {
+  return (
+    <>
+      <h3>
+        Liquidity lock{' '}
+        <span className={`badge ${lockTone(lock.status)}`}>{lockLabel(lock.status)}</span>
+      </h3>
+      <p className="hint" style={{ marginBottom: 6 }}>
+        {lock.summary}
+      </p>
+      <div className="holder-row">
+        <span>LP burned</span>
+        <span>{fmtPct(lock.burnedPct)}</span>
+      </div>
+      <div className="holder-row">
+        <span>LP locked (locker)</span>
+        <span>{fmtPct(lock.lockedPct)}</span>
+      </div>
+      {lock.largestHolderPct != null && (
+        <div className="holder-row">
+          <span>Largest LP holder</span>
+          <span>{fmtPct(lock.largestHolderPct)}</span>
+        </div>
+      )}
+      {lock.unlockAt != null && (
+        <div className="holder-row">
+          <span>Unlocks</span>
+          <span>{lock.unlockAt}</span>
+        </div>
+      )}
+      {lock.note != null && <p className="fetch-note">{lock.note}</p>}
+    </>
+  );
+}
+
 /** The deeper checks, on screen. Nothing here is part of the score. */
 export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; busy: boolean }) {
   if (busy) {
     return (
       <p className="loading" role="status">
-        Running the deeper checks… (holder groups, creator)
+        Running the deeper checks… (holder groups, creator, LP lock)
       </p>
     );
   }
@@ -136,6 +179,15 @@ export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; bus
         <p className="fetch-note">The creator&apos;s history could not be read in this check.</p>
       ) : (
         <CreatorBody creator={deep.creator} />
+      )}
+
+      {deep.lock == null ? (
+        <>
+          <h3>Liquidity lock</h3>
+          <p className="fetch-note">The lock could not be checked in this check.</p>
+        </>
+      ) : (
+        <LockSection lock={deep.lock} />
       )}
 
       {deep.notes.map((note) => (

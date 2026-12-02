@@ -138,6 +138,12 @@ tell anyone what to buy. It tells them what to check first.
   own status — alive, dead or rugged — read from its liquidity and 24h change.
   A token whose market did not answer is "unknown", never "dead", and the app
   says so when the creator cannot be identified at all.
+- **The lock is proved, not asserted.** The pool's LP mint comes from the pool
+  state, its supply from the mint, and the incinerator's share from that
+  account's own balance — so "burned" means the LP really sits in the
+  incinerator, "locked" means a locker program reports it (with the unlock date
+  when one is published), and anything unreadable says "lock unverified"
+  instead. A locker's percentage is reported, never trusted as proof.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 
