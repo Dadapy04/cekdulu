@@ -79,6 +79,19 @@ The same idea covers links: paste any link before you click it, and the app flag
 And because scams spread through shares, one tap turns any result into a
 Shorts script, so the warning travels as fast as the hype.
 
+And this matters most for students. Students learning to trade or invest in
+crypto are the easiest targets: they have small savings, big dreams, and a
+feed full of influencers flashing profits. They buy what a stranger shilled,
+join paid "signal" groups, click airdrop links, and trade with leverage they
+do not understand — money they cannot afford to lose, sometimes tuition money.
+Nobody teaches them what a mint authority is, or why a token held by ten
+wallets is a trap, until after the money is gone.
+
+CheckFirst is the lesson before the loss. A three-second check shows a
+student exactly why a token is risky, in words they can understand — and every
+check teaches the pattern, so the next scam is easier to spot. It does not
+tell anyone what to buy. It tells them what to check first.
+
 ## What it does
 
 1. **Check Token.** Paste a Solana mint address, or a DexScreener / Pump.fun /
