@@ -30,6 +30,44 @@ people who get hurt are the ones who share the post. CheckFirst makes the
 verifying step as cheap as the sharing step, and then makes the result itself
 shareable.
 
+## The world of Solana meme tokens — in plain English
+
+Solana is a blockchain where creating a new token costs almost nothing and
+takes minutes. So thousands of new "meme tokens" appear every day — coins
+named after dogs, cats, jokes, or whatever is trending online. Anyone can make
+one, anyone can buy one, and prices can jump 100x in a day. That is why
+millions of people buy them: the dream of turning a few dollars into a fortune
+overnight.
+
+But the same freedom is the trap. Four things can go wrong, and all four are
+invisible on the token's pretty website:
+
+1. **The creator can print more tokens.** If the creator keeps the power to
+   mint, they can flood the market with new coins and your share becomes
+   worthless overnight.
+2. **The creator can freeze your coins.** A freeze switch lets them lock
+   everyone's tokens so nobody can sell.
+3. **A few wallets can own almost everything.** If the top holders control
+   most of the supply, one sell-off crashes the price for everyone else.
+4. **The money pool can be drained.** Trading needs a pool of money locked in
+   the market. If the creator pulls that money out, the token cannot be sold
+   at all — that is the classic "rug pull."
+
+And the hype is easy to fake: bought followers, paid influencers, and a
+busy-looking chat can all be rented. A token can look like the next big thing
+and be a trap underneath.
+
+Checking all of this means reading the token's public on-chain data — who
+holds what, who can still mint, whether the money pool is locked. Almost
+nobody knows how, and nobody does it before every trade.
+
+That is what CheckFirst does. Paste a token address and in three seconds you
+get a 0–100 safety score with a plain-language explanation of exactly what is
+risky and why — before you spend a single dollar. The same idea covers links:
+paste any link before you click it, and the app flags the tricks scammers use.
+And because scams spread through shares, one tap turns any result into a
+Shorts script, so the warning travels as fast as the hype.
+
 ## What it does
 
 1. **Check Token.** Paste a Solana mint address, or a DexScreener / Pump.fun /
