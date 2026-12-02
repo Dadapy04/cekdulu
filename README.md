@@ -167,5 +167,13 @@ change the workflow's `BASE_PATH` with it.
       PumpSwap only) — but the UI now says so: when the pool vault could not be
       verified, the result warns that the top-10 count may include the pool's
       own vault. The DEX of the chosen pair is shown too.
-- [ ] Bundle/dev-wallet check (as in RugRadar) is not built — deliberately out
-      of scope for v1.
+- [x] Bundle/dev-wallet check — done: the top ten holders are grouped where two
+      wallets were funded by the same wallet, first appeared within two minutes
+      of each other, or hold near-identical balances. One group holding 30% or
+      more is flagged in the holder-score bands, and the creator is named when
+      the mint authority still holds supply. Information only — the score is
+      untouched.
+- [x] The deeper checks ship too: a buy-quote + sell-quote simulation (honeypot
+      proof), the creator's other tokens with their status, an LP burn/lock
+      proof, a whole-wallet check, and AI explanations audited against the exact
+      numbers they quote. All informational; the 0-100 model is unchanged.

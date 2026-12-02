@@ -232,3 +232,9 @@ answer is in English.
 7. The Watched row with a "score dropped" badge after re-checking a token.
 8. A comparison of BONK and PYUSD, with the better value highlighted.
 9. A downloaded share card image (1080x1080).
+10. The sell test on a real token: buy quote, sell quote and the round-trip cost.
+11. Holder groups, with the "one group controls X%" flag and the signals behind it.
+12. The creator panel, with their other tokens labelled alive / dead / rugged.
+13. Liquidity lock: "LP burned" or "lock unverified", with the LP percentages.
+14. The wallet check: a per-token list with scores and one verdict for the wallet.
+15. An explanation where every figure can be traced back to the result card.

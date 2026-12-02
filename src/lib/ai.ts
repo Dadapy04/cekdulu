@@ -24,12 +24,21 @@ export interface AIExplanation {
   note?: string;
 }
 
+/** The Worker that answers explanations — a public URL, not a key. It is the
+ *  same fallback the deploy workflow uses, so a build without the env var
+ *  still gets AI answers instead of silently dropping to the template. */
+const DEFAULT_AI_URL = 'https://cekdulu-ai.dadapy04.workers.dev';
+
 /** Read lazily: `import.meta.env` does not exist when the offline self-test
  *  imports this module under Node. */
 function aiUrl(): string | null {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const configured = (env?.VITE_AI_PROXY_URL ?? '').trim();
-  return configured === '' ? null : configured;
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+    const configured = (env?.VITE_AI_PROXY_URL ?? '').trim();
+    return configured === '' ? DEFAULT_AI_URL : configured;
+  } catch {
+    return DEFAULT_AI_URL;
+  }
 }
 
 interface ProxyReply {
