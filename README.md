@@ -55,6 +55,19 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
 - DexScreener public API (direct, CORS-open) for market/pair data.
 - Public RPC fallback `https://solana-rpc.publicnode.com` when the proxy fails.
 
+## Link fetching (live evidence)
+
+`GET /fetch-link?url=…` on the same Worker (`cekdulu-ai`) looks at a link the way
+a browser would, without opening it in yours: redirects are followed up to 5
+hops, 8 s timeout, **no cookies or credentials are sent**, and private/local hosts
+are refused. It answers `{ finalUrl, redirectChain, status, contentType }`.
+
+The client shows the address verdict first, then adds that evidence: a redirect
+to another domain, a non-200 status or a non-HTML answer each add a finding. The
+score can only go **up**, and the verdict is the worse of the two. If the Worker
+cannot answer (for example before `cekdulu-ai` is redeployed with this route),
+the result keeps the heuristic verdict and says "live fetch unavailable".
+
 ## Score model (100 points)
 
 - Mint authority revoked: 20 · Freeze authority revoked: 20

@@ -7,7 +7,8 @@
 // the same verdict for the same address. A failure exits non-zero so
 // CI stops before publishing.
 
-import { checkLink } from '../src/lib/linkcheck';
+import { checkLink, type LinkCheck } from '../src/lib/linkcheck';
+import { applyEvidence, hostOf, verdictAtLeast, type LinkEvidence } from '../src/lib/linkevidence';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
 import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
@@ -206,6 +207,104 @@ check('blank share param is ignored', parseShareParams('?link=%20%20') === null)
 check('oversized share param is ignored', parseShareParams(`?link=${'a'.repeat(601)}`) === null);
 check('unknown params are ignored', parseShareParams('?foo=bar') === null);
 check('no query string is not a share link', parseShareParams('') === null);
+
+// ---------- Live link evidence ----------
+
+function baseCheck(riskScore: number): LinkCheck {
+  return {
+    url: 'https://airdrop-solana-free.xyz/claim',
+    host: 'airdrop-solana-free.xyz',
+    verdict: riskScore >= 40 ? 'High Risk' : riskScore >= 15 ? 'Caution' : 'Safe',
+    riskScore,
+    flags: [],
+    checkedAt: new Date(0).toISOString(),
+  };
+}
+
+const clean: LinkEvidence = {
+  finalUrl: 'https://airdrop-solana-free.xyz/claim',
+  redirectChain: [],
+  status: 200,
+  contentType: 'text/html; charset=utf-8',
+};
+const redirected: LinkEvidence = {
+  finalUrl: 'https://drain-my-wallet.xyz/claim',
+  redirectChain: [
+    { from: 'https://airdrop-solana-free.xyz/claim', to: 'https://bit.ly/x', status: 302 },
+    { from: 'https://bit.ly/x', to: 'https://drain-my-wallet.xyz/claim', status: 301 },
+  ],
+  status: 200,
+  contentType: 'text/html',
+};
+const dead: LinkEvidence = {
+  finalUrl: 'https://airdrop-solana-free.xyz/claim',
+  redirectChain: [],
+  status: 404,
+  contentType: 'text/html',
+};
+const binary: LinkEvidence = {
+  finalUrl: 'https://airdrop-solana-free.xyz/claim',
+  redirectChain: [],
+  status: 200,
+  contentType: 'application/octet-stream',
+};
+
+const cleanApplied = applyEvidence(baseCheck(15), clean);
+check(
+  'clean evidence leaves the risk alone',
+  cleanApplied.riskScore === 15 && cleanApplied.verdict === 'Caution',
+  `${cleanApplied.riskScore} ${cleanApplied.verdict}`,
+);
+check('clean evidence adds no finding', cleanApplied.flags.length === 0);
+check(
+  'a redirect to another domain raises the risk by 20',
+  applyEvidence(baseCheck(15), redirected).riskScore === 35,
+  String(applyEvidence(baseCheck(15), redirected).riskScore),
+);
+check(
+  'a redirect to another domain can raise the verdict',
+  applyEvidence(baseCheck(25), redirected).verdict === 'High Risk',
+  applyEvidence(baseCheck(25), redirected).verdict,
+);
+check(
+  'the redirect finding is a danger, not a note',
+  applyEvidence(baseCheck(15), redirected).flags[0]?.level === 'high',
+  applyEvidence(baseCheck(15), redirected).flags[0]?.level,
+);
+check(
+  'a dead link raises the risk by 20',
+  applyEvidence(baseCheck(0), dead).riskScore === 20 &&
+    applyEvidence(baseCheck(0), dead).verdict === 'Caution',
+  `${applyEvidence(baseCheck(0), dead).riskScore}`,
+);
+check(
+  'a non-HTML answer adds a small note',
+  applyEvidence(baseCheck(0), binary).riskScore === 5 &&
+    applyEvidence(baseCheck(0), binary).flags.length === 1,
+  `${applyEvidence(baseCheck(0), binary).riskScore}`,
+);
+check(
+  'evidence never lowers a verdict',
+  applyEvidence(baseCheck(60), clean).verdict === 'High Risk',
+  applyEvidence(baseCheck(60), clean).verdict,
+);
+check('evidence never lowers a risk score', applyEvidence(baseCheck(60), clean).riskScore === 60);
+check(
+  'applyEvidence does not mutate its input',
+  (() => {
+    const base = baseCheck(10);
+    applyEvidence(base, redirected);
+    return base.riskScore === 10 && base.flags.length === 0;
+  })(),
+);
+check('hostOf strips www', hostOf('https://www.example.com/x') === 'example.com', String(hostOf('https://www.example.com/x')));
+check('hostOf rejects garbage', hostOf('not a url') === null);
+check(
+  'the worse verdict wins',
+  verdictAtLeast('Safe', 'High Risk') === 'High Risk' &&
+    verdictAtLeast('High Risk', 'Safe') === 'High Risk' &&
+    verdictAtLeast('Caution', 'Safe') === 'Caution',
+);
 
 // ---------- Mint-address extraction ----------
 

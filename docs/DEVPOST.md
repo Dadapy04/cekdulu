@@ -39,6 +39,10 @@ shareable.
 2. **Check Link.** Paste any link before clicking it. It looks for lookalike
    domains, punycode, IP hosts, the "@" trick, shorteners, suspicious extensions,
    fake brand words, and a display text that does not match the real destination.
+   Then the Worker fetches the address server-side — redirects, final domain and
+   HTTP status — and adds what it finds. The fetched evidence can only raise the
+   risk, never lower it, and if the fetch fails the app says so and keeps the
+   address-only verdict.
 3. **Make Content.** One tap turns a result into a Shorts script: the hook in the
    first sentence, 80-95 words, an ending that loops back to the hook, and
    hashtags that match the verdict.
@@ -52,8 +56,9 @@ shareable.
   its distribution is unverified.
 - **Labelled AI.** Every explanation says whether it came from the AI or from a
   built-in template.
-- **Link check is a heuristic.** It reads the address, never the page, and says
-  so on screen.
+- **Link check is a heuristic.** It reads the address, then the Worker fetches the
+  URL for its redirects and status (no cookies, private hosts refused). The page is
+  never rendered, and the app says so on screen.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 

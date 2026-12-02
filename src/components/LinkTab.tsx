@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
+import { applyEvidence, fetchLinkEvidence, type LinkEvidence } from '../lib/linkevidence';
 import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
@@ -37,6 +38,10 @@ export default function LinkTab({
   const [check, setCheck] = useState<LinkCheck | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
+  // Live evidence from the Worker: where the link really ends up.
+  const [evidence, setEvidence] = useState<LinkEvidence | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
@@ -67,28 +72,48 @@ export default function LinkTab({
     setError(null);
     setCheck(null);
     setExplanation(null);
+    setEvidence(null);
+    setFetching(false);
+    setFetchFailed(false);
     setCopied(false);
     setLinkCopied(false);
     try {
-      const result = checkLink(v);
+      const base = checkLink(v);
       if (runId.current !== id) return;
-      setCheck(result);
-      onResult(result);
+      // The address verdict is shown first: it never waits for the network.
+      setCheck(base);
+      onResult(base);
+      setLoading(false);
+      setExplaining(true);
+
+      // Then the live evidence — redirects, final domain, HTTP status. It can
+      // raise the risk, never lower it, and a failure only adds a note.
+      setFetching(true);
+      const live = await fetchLinkEvidence(base.url);
+      if (runId.current !== id) return;
+      setFetching(false);
+      let final = base;
+      if (live != null) {
+        final = applyEvidence(base, live);
+        setEvidence(live);
+        setCheck(final);
+        onResult(final);
+      } else {
+        setFetchFailed(true);
+      }
+
       setRecents(
         pushRecent({
           kind: 'link',
           input: v,
-          label: result.host,
-          verdict: result.verdict,
-          score: result.riskScore,
-          at: result.checkedAt,
+          label: final.host,
+          verdict: final.verdict,
+          score: final.riskScore,
+          at: final.checkedAt,
         }),
       );
-      // The address check itself is instant; only the explanation can be
-      // slow, so the form unlocks as soon as the verdict is on screen.
-      setLoading(false);
-      setExplaining(true);
-      const exp = await explainLink(result);
+
+      const exp = await explainLink(final);
       if (runId.current !== id) return;
       setExplanation(exp);
     } catch (err) {
@@ -98,6 +123,7 @@ export default function LinkTab({
       if (runId.current === id) {
         setLoading(false);
         setExplaining(false);
+        setFetching(false);
       }
     }
   }
@@ -132,9 +158,10 @@ export default function LinkTab({
       <div className="card">
         <h2>Check Link</h2>
         <p className="hint">
-          Paste any link before you click it. This check looks at the address pattern —
-          lookalike domains, shorteners, IPs, fake brand words. It is a heuristic, not a
-          security vendor verdict.
+          Paste any link before you click it. The address pattern is checked here —
+          lookalike domains, shorteners, IPs, fake brand words — then the Worker fetches
+          it for its redirects, final domain and HTTP status. Not a security vendor
+          verdict.
         </p>
         <label htmlFor="link-input">Link</label>
         <textarea
@@ -237,8 +264,8 @@ export default function LinkTab({
 
           {check.flags.length === 0 ? (
             <p className="hint" style={{ marginTop: 14 }}>
-              No suspicious traits found in this address. Stay careful: the page
-              behind the link is not checked.
+              No suspicious traits found in this address. Stay careful: only the address and
+              its redirects were looked at — the page itself was never rendered.
             </p>
           ) : (
             <>
@@ -254,6 +281,32 @@ export default function LinkTab({
                 ))}
               </ul>
             </>
+          )}
+
+          {fetching && (
+            <p className="loading" role="status">
+              Checking the live page…
+            </p>
+          )}
+
+          {evidence != null && (
+            <>
+              <h3>Live fetch</h3>
+              <p className="hint" style={{ marginBottom: 0 }}>
+                HTTP {evidence.status}
+                {evidence.redirectChain.length === 0
+                  ? ' · no redirects'
+                  : ` · ${evidence.redirectChain.length} redirect${evidence.redirectChain.length === 1 ? '' : 's'}`}
+                <br />
+                Final destination: <span className="mono">{evidence.finalUrl}</span>
+              </p>
+            </>
+          )}
+
+          {fetchFailed && (
+            <p className="fetch-note">
+              Live fetch unavailable — this verdict comes from the address pattern only.
+            </p>
           )}
 
           {explanation != null ? (
@@ -280,7 +333,8 @@ export default function LinkTab({
               hour: '2-digit',
               minute: '2-digit',
             })}{' '}
-            · the page behind the link is never opened.
+            · the page is fetched server-side for its redirects and status, never in
+            your browser.
           </p>
 
           <div className="btn-row">

@@ -16,7 +16,7 @@
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
@@ -69,13 +69,152 @@ const json = (data, status = 200) =>
     headers: { "Content-Type": "application/json", ...CORS },
   });
 
+// ---------- GET /fetch-link?url=... ----------
+//
+// Looks at a link the way a browser would, without opening it for the user:
+// follows redirects (max 5), 8 s timeout, returns where it really ends up.
+// It never sends cookies or credentials, and it refuses private/local hosts
+// so this endpoint cannot be used to probe a network.
+const MAX_HOPS = 5;
+const FETCH_TIMEOUT_MS = 8000;
+
+const BROWSER_HEADERS = {
+  Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+  "User-Agent": "CheckFirst/1.0 link check (+https://dadapy04.github.io/cekdulu/)",
+};
+
+function isHttpUrl(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** True for localhost, private ranges and link-local addresses. */
+function isBlockedHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "") return true;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".home") ||
+    host.endsWith(".lan")
+  ) {
+    return true;
+  }
+  if (host.includes(":")) {
+    // IPv6 literal: loopback, unspecified, unique-local, link-local.
+    if (host === "::1" || host === "::") return true;
+    if (/^f[cd]/i.test(host)) return true;
+    if (/^fe[89ab]/i.test(host)) return true;
+    return false;
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    const [a, b] = host.split(".").map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+  return false;
+}
+
+async function handleFetchLink(request) {
+  const target = new URL(request.url).searchParams.get("url") ?? "";
+  if (!isHttpUrl(target)) {
+    return json({ error: "CheckFirst link fetch: url must be an absolute http(s) address" }, 400);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const redirectChain = [];
+  let current = target;
+  let finalUrl = target;
+  let status = 0;
+  let contentType = "";
+  let mode = "manual";
+
+  try {
+    for (let hop = 0; hop <= MAX_HOPS; hop += 1) {
+      if (isBlockedHost(new URL(current).hostname)) {
+        return json(
+          { error: "CheckFirst link fetch: private and local addresses are not fetched" },
+          400,
+        );
+      }
+      let res;
+      try {
+        res = await fetch(current, {
+          method: "GET",
+          redirect: "manual",
+          credentials: "omit",
+          headers: BROWSER_HEADERS,
+          signal: controller.signal,
+        });
+      } catch (err) {
+        if (hop !== 0) throw err;
+        // If this runtime refuses manual redirects, follow them instead —
+        // the final URL is still the answer the caller needs.
+        mode = "follow";
+        res = await fetch(current, {
+          method: "GET",
+          redirect: "follow",
+          credentials: "omit",
+          headers: BROWSER_HEADERS,
+          signal: controller.signal,
+        });
+      }
+      status = res.status;
+      contentType = res.headers.get("content-type") ?? "";
+      finalUrl = res.url !== "" ? res.url : current;
+      // The body is never needed: release it before the next hop.
+      try {
+        await res.body?.cancel();
+      } catch {
+        // A locked or already-consumed body is not a reason to fail.
+      }
+      const location = res.headers.get("location");
+      if (location == null || status < 300 || status >= 400 || hop === MAX_HOPS) break;
+      const next = new URL(location, current).toString();
+      redirectChain.push({ from: current, to: next, status });
+      current = next;
+      finalUrl = next;
+    }
+    return json({ finalUrl, redirectChain, status, contentType, mode });
+  } catch (e) {
+    const reason = e?.name === "AbortError" ? "timed out after 8s" : e?.message ?? "unknown";
+    return json({ error: `CheckFirst link fetch: ${reason}` }, 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/") {
-      return json({ error: "CheckFirst AI proxy: POST / with { prompt }" }, 404);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/fetch-link") {
+      if (request.method !== "GET") {
+        return json({ error: "CheckFirst link fetch: GET /fetch-link?url=..." }, 405);
+      }
+      if (rateLimited(clientIp(request))) {
+        return json({ error: "CheckFirst link fetch: rate limit exceeded, try again shortly" }, 429);
+      }
+      return handleFetchLink(request);
+    }
+    if (request.method !== "POST" || pathname !== "/") {
+      return json(
+        { error: "CheckFirst proxy: POST / { prompt }, or GET /fetch-link?url=..." },
+        404,
+      );
     }
     if (rateLimited(clientIp(request))) {
       return json({ error: "CheckFirst AI proxy: rate limit exceeded, try again shortly" }, 429);
