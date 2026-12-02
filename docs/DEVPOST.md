@@ -144,6 +144,12 @@ tell anyone what to buy. It tells them what to check first.
   incinerator, "locked" means a locker program reports it (with the unlock date
   when one is published), and anything unreadable says "lock unverified"
   instead. A locker's percentage is reported, never trusted as proof.
+- **The whole wallet, not just one token.** Paste a wallet address and every
+  token it holds is listed, the largest five scored one at a time with the same
+  token check, and the wallet gets one verdict — weighted by what each holding
+  is worth when prices are known, a plain average otherwise. A holding that
+  could not be scored is counted as unscored, never as safe. Tapping any
+  holding runs the full token check on it.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 

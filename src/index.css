@@ -1189,3 +1189,77 @@ details.chart .chart-body iframe {
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
+
+
+/* ---------- Token / wallet switch ---------- */
+
+.mode-switch {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.mode-switch button {
+  flex: 1;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.mode-switch button.active {
+  background: linear-gradient(180deg, #fcd34d, #f5a623);
+  color: var(--accent-text);
+}
+
+.mode-switch button:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.82);
+  outline-offset: 2px;
+}
+
+/* A holding in the wallet check is a tappable row: tapping re-runs the full
+   token check on it. */
+.holder-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  border: none;
+  border-bottom: 1px solid rgba(38, 49, 74, 0.7);
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.holder-btn:last-of-type {
+  border-bottom: none;
+}
+
+.holder-btn:active {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.holder-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.82);
+  outline-offset: -2px;
+  border-radius: 8px;
+}

@@ -1,0 +1,180 @@
+import { useState, type KeyboardEvent } from 'react';
+import { extractMints } from '../lib/mintinput';
+import { scanWallet, type WalletReport } from '../lib/walletcheck';
+import { fmtUsd } from '../lib/format';
+import { fmtTokens } from '../lib/sellquote';
+
+const TONES: Record<string, string> = {
+  Safe: 'safe',
+  Caution: 'caution',
+  'High Risk': 'risk',
+};
+
+function tone(verdict: string | null): string {
+  return verdict != null ? TONES[verdict] ?? 'neutral' : 'neutral';
+}
+
+function short(address: string): string {
+  return address.length > 10 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
+}
+
+/** Check a whole wallet: every token it holds, the largest ones scored with
+ *  the same token check, and one verdict for the wallet. */
+export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: string) => void }) {
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [report, setReport] = useState<WalletReport | null>(null);
+
+  async function run(value: string) {
+    const address = extractMints(value)[0];
+    if (address == null) {
+      setHint(true);
+      return;
+    }
+    setHint(false);
+    setError(null);
+    setReport(null);
+    setBusy(true);
+    setProgress({ done: 0, total: 0 });
+    try {
+      const found = await scanWallet(address, (done, total) => setProgress({ done, total }));
+      setReport(found);
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message !== ''
+          ? err.message
+          : 'The wallet could not be read. Check the address and try again.',
+      );
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || busy) return;
+    void run(input);
+  }
+
+  return (
+    <>
+      <div className="card">
+        <h2>Check a Wallet</h2>
+        <p className="hint">
+          Paste a Solana wallet address. Every token it holds is listed, the largest ones are
+          scored with the same token check, and the wallet gets one overall verdict.
+        </p>
+        <label htmlFor="wallet-input">Wallet address</label>
+        <input
+          id="wallet-input"
+          type="text"
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (hint) setHint(false);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="Example: 5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <button className="btn" disabled={busy} aria-busy={busy} onClick={() => void run(input)}>
+          {busy ? 'Checking…' : 'Check Wallet'}
+        </button>
+        {hint && <p className="warn-hint">Paste a wallet address first.</p>}
+        {error != null && <div className="error">{error}</div>}
+        {busy && (
+          <p className="loading" role="status">
+            {progress != null && progress.total > 0
+              ? `Checking holding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+              : 'Reading the wallet…'}
+          </p>
+        )}
+      </div>
+
+      {report != null && (
+        <div className={`card result ${tone(report.summary.verdict)}`} aria-live="polite">
+          <div className="score-meta">
+            <div className="name">{short(report.address)}</div>
+            <div className="sub">
+              <span>
+                {report.rows.filter((row) => row.score != null).length} of {report.holdings.length}{' '}
+                tokens scored
+              </span>
+              {report.summary.totalValueUsd != null && (
+                <span>≈ {fmtUsd(report.summary.totalValueUsd)} priced</span>
+              )}
+            </div>
+            {report.summary.verdict != null ? (
+              <span className={`badge ${tone(report.summary.verdict)}`}>
+                {report.summary.verdict} · {report.summary.score}/100
+              </span>
+            ) : (
+              <span className="badge neutral">No token could be scored</span>
+            )}
+          </div>
+
+          <div className="stat-grid">
+            <div className="stat">
+              <div className="k">Safe</div>
+              <div className="v">{report.summary.counts.safe}</div>
+            </div>
+            <div className="stat">
+              <div className="k">Caution</div>
+              <div className="v">{report.summary.counts.caution}</div>
+            </div>
+            <div className="stat">
+              <div className="k">High risk</div>
+              <div className="v">{report.summary.counts.risk}</div>
+            </div>
+            <div className="stat">
+              <div className="k">Not scored</div>
+              <div className="v">{report.summary.counts.unscored}</div>
+            </div>
+          </div>
+
+          <h3>Tokens held</h3>
+          {report.rows.map((row) => (
+            <button
+              type="button"
+              className="holder-btn"
+              key={row.mint}
+              onClick={() => onOpenToken(row.mint)}
+              title={`Check ${row.mint}`}
+            >
+              <span>
+                {row.symbol ?? short(row.mint)}
+                <br />
+                <span className="mono">{short(row.mint)}</span>
+              </span>
+              <span style={{ textAlign: 'right' }}>
+                {fmtTokens(row.amount)}
+                <br />
+                <span className={`badge ${tone(row.verdict)}`}>
+                  {row.score != null ? `${row.score}/100` : 'not scored'}
+                </span>
+              </span>
+            </button>
+          ))}
+          <p className="hint" style={{ marginTop: 8 }}>
+            Tap a holding to run the full token check on it. The overall verdict is{' '}
+            {report.summary.basis === 'value'
+              ? 'weighted by what each holding is worth.'
+              : 'the plain average of the scored tokens, because prices were not available.'}
+          </p>
+          {report.summary.worst != null && (
+            <p className="warn-hint">
+              Weakest holding: {report.summary.worst.symbol ?? short(report.summary.worst.mint)} at{' '}
+              {report.summary.worst.score}/100.
+            </p>
+          )}
+          {report.note != null && <p className="fetch-note">{report.note}</p>}
+        </div>
+      )}
+    </>
+  );
+}

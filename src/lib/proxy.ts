@@ -550,6 +550,47 @@ export async function getWalletTokens(owner: string): Promise<WalletToken[] | nu
   return [...merged.entries()].map(([mint, amount]) => ({ mint, amount }));
 }
 
+/** Latest USD price for a batch of mints, in one DexScreener request.
+ *  Only pairs where the mint is the base token count — a pair that lists it
+ *  as the quote token carries the other token's price. A mint DexScreener does
+ *  not know is simply absent, never priced at 0. */
+export async function fetchDexPrices(mints: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  const unique = [...new Set(mints)].slice(0, 30);
+  if (unique.length === 0) return out;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${unique.join(',')}`,
+      { headers: { Accept: 'application/json' }, signal: ctrl.signal },
+    );
+    if (!res.ok) return out;
+    const json = (await res.json()) as {
+      pairs?: {
+        baseToken?: { address?: string };
+        priceUsd?: string | null;
+        liquidity?: { usd?: number };
+      }[];
+    };
+    const best = new Map<string, { price: number; liquidity: number }>();
+    for (const pair of json.pairs ?? []) {
+      const mint = pair.baseToken?.address;
+      const price = pair.priceUsd != null ? Number(pair.priceUsd) : Number.NaN;
+      if (mint == null || !Number.isFinite(price) || price <= 0) continue;
+      const liquidity = pair.liquidity?.usd ?? 0;
+      const current = best.get(mint);
+      if (current == null || liquidity > current.liquidity) best.set(mint, { price, liquidity });
+    }
+    for (const [mint, value] of best) out[mint] = value.price;
+    return out;
+  } catch {
+    return out;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------- DexScreener pair → token (pair links) ----------
 /** A DexScreener link points at a PAIR, not at a token. Ask DexScreener
  *  which token that pair trades, so pasting a pair link scans something

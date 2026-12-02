@@ -18,6 +18,7 @@ import {
 } from '../lib/watchlist';
 import SellTest from './SellTest';
 import DeepChecks from './DeepChecks';
+import WalletCheck from './WalletCheck';
 import { deepenToken, type DeepCheck } from '../lib/deep';
 import { sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
@@ -113,6 +114,8 @@ export default function TokenTab({
   // never delays the number everyone came for.
   const [deep, setDeep] = useState<DeepCheck | null>(null);
   const [deepBusy, setDeepBusy] = useState(false);
+  // One tab, two ways to use it: a single token, or the whole wallet behind it.
+  const [mode, setMode] = useState<'token' | 'wallet'>('token');
   // The chart iframe is only mounted once the section is opened: it is a
   // third-party embed, so a scan never loads it behind the user's back.
   const [chartOpen, setChartOpen] = useState(false);
@@ -303,7 +306,35 @@ export default function TokenTab({
 
   return (
     <div>
-      <div className="card">
+      <div className="mode-switch" role="group" aria-label="What to check">
+        <button
+          type="button"
+          className={mode === 'token' ? 'active' : ''}
+          aria-pressed={mode === 'token'}
+          onClick={() => setMode('token')}
+        >
+          Check a token
+        </button>
+        <button
+          type="button"
+          className={mode === 'wallet' ? 'active' : ''}
+          aria-pressed={mode === 'wallet'}
+          onClick={() => setMode('wallet')}
+        >
+          Check a wallet
+        </button>
+      </div>
+
+      {mode === 'wallet' && (
+        <WalletCheck
+          onOpenToken={(mint) => {
+            setMode('token');
+            void run(mint);
+          }}
+        />
+      )}
+
+      <div className="card" hidden={mode === 'wallet'}>
         <h2>Check Solana Token</h2>
         <p className="hint">
           Paste a token mint address, or a DexScreener / Pump.fun / Birdeye / Solscan link.
@@ -441,7 +472,7 @@ export default function TokenTab({
         )}
       </div>
 
-      {pair != null && (
+      {mode === 'token' && pair != null && (
         <div className="card compare" aria-live="polite">
           <h2>Compare</h2>
           <div className="compare-head">
@@ -479,7 +510,7 @@ export default function TokenTab({
         </div>
       )}
 
-      {scan != null && (
+      {mode === 'token' && scan != null && (
         <div className={`card result ${verdictClass(scan.verdict)}`} aria-live="polite">
           <div className="score-wrap">
             <ScoreRing
@@ -683,7 +714,7 @@ export default function TokenTab({
         </div>
       )}
 
-      {scan != null && chartUrl != null && (
+      {mode === 'token' && scan != null && chartUrl != null && (
         <details
           className="card chart"
           open={chartOpen}

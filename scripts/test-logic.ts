@@ -25,6 +25,12 @@ import {
 import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/bundle';
 import { classifyTokenStatus, statusEvidence, statusLabel, summariseCreator } from '../src/lib/creator';
 import { lockLabel, lpLockState, pctOf } from '../src/lib/lockproof';
+import {
+  rankHoldings,
+  summariseWallet,
+  verdictForScore,
+  type ScoredHolding,
+} from '../src/lib/walletscan';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -862,6 +868,73 @@ check(
     lockLabel('burned') === 'LP burned' &&
     lockLabel('partial') === 'Partly locked',
 );
+
+// ---------- Wallet check ----------
+
+check(
+  'the wallet verdict uses the token bands',
+  verdictForScore(80) === 'Safe' &&
+    verdictForScore(79) === 'Caution' &&
+    verdictForScore(50) === 'Caution' &&
+    verdictForScore(49) === 'High Risk',
+);
+
+const rankedHoldings = rankHoldings(
+  [
+    { mint: 'A', amount: 100 },
+    { mint: 'B', amount: 10 },
+    { mint: 'C', amount: 5 },
+  ],
+  { A: 0.01, B: 10 },
+);
+check(
+  'priced holdings come first, biggest value first',
+  rankedHoldings[0].mint === 'B' && rankedHoldings[1].mint === 'A' && rankedHoldings[2].mint === 'C',
+  rankedHoldings.map((h) => h.mint).join(),
+);
+
+const scoredRow = (mint: string, score: number | null, valueUsd: number | null): ScoredHolding => ({
+  mint,
+  amount: 1,
+  symbol: null,
+  name: null,
+  score,
+  verdict: score == null ? null : verdictForScore(score),
+  valueUsd,
+});
+
+const valued = summariseWallet([scoredRow('A', 90, 1000), scoredRow('B', 40, 1)]);
+check('the overall score is weighted by value', valued.score === 90, String(valued.score));
+check('a value weighting says so', valued.basis === 'value', valued.basis);
+check('the weakest holding is named', valued.worst?.mint === 'B', String(valued.worst?.mint));
+
+const averaged = summariseWallet([scoredRow('A', 90, null), scoredRow('B', 40, null)]);
+check(
+  'without prices the overall score is the plain average',
+  averaged.score === 65 && averaged.basis === 'mean',
+  `${averaged.score}/${averaged.basis}`,
+);
+
+const partlyScored = summariseWallet([scoredRow('A', 88, null), scoredRow('B', null, null)]);
+check(
+  'an unscored token is counted, never guessed at',
+  partlyScored.counts.unscored === 1 && partlyScored.score === 88,
+  JSON.stringify(partlyScored.counts),
+);
+
+const nothingScored = summariseWallet([scoredRow('A', null, null)]);
+check(
+  'a wallet with nothing scored has no verdict',
+  nothingScored.verdict === null && nothingScored.score === null && nothingScored.basis === 'none',
+);
+
+const mixed = summariseWallet([scoredRow('A', 85, 10), scoredRow('B', 20, 5)]);
+check(
+  'the counts split by verdict',
+  mixed.counts.safe === 1 && mixed.counts.risk === 1 && mixed.counts.caution === 0,
+  JSON.stringify(mixed.counts),
+);
+check('the wallet verdict follows its own score', mixed.verdict === verdictForScore(mixed.score ?? 0));
 
 // ---------- Recent-check store (no storage available under Node) ----------
 
