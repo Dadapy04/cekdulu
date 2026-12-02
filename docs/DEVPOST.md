@@ -125,12 +125,18 @@ tell anyone what to buy. It tells them what to check first.
 - **Link check is a heuristic.** It reads the address, then the Worker fetches the
   URL for its redirects and status (no cookies, private hosts refused). The page is
   never rendered, and the app says so on screen.
+- **The sell test says what it really measured.** The card calls itself a matched
+  round trip only when a buy quote came back for the test amount; when the buy
+  side did not answer, it says the sell side was tested on a fixed token amount
+  instead — and a missing sell quote is always "sellability unknown", never
+  "sellable".
 - **Groups, not single wallets.** The top ten holders are clustered where two
   wallets were funded by the same wallet, first appeared within two minutes of
   each other, or hold near-identical balances; one group holding a large share
   is flagged, in the same bands the holder score uses. Grouping is information
   only — it never changes the score. The creator is named when it still holds
-  supply.
+  supply, and the card names what the top-10 count **left out** (the pool vault,
+  burned supply, a verified exchange wallet) so the figure can be audited.
 - **The creator's record.** When the mint authority is still active that wallet
   is the creator; otherwise the wallet that paid for the transaction that
   created the mint, and only when that transaction really contains the mint's

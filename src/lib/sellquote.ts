@@ -154,7 +154,15 @@ export function assessSell(input: {
     warning = `Price impact is ${worst.toFixed(2)}% on a tiny test trade — the pool is too thin to sell into.`;
   }
 
-  return { ...base, status: 'ok', warning, note: null };
+  // A sell quote without a buy quote was made on a fixed token amount, not on
+  // what a real buy would return, so the card says exactly that instead of
+  // showing a matched round trip that never happened.
+  const note =
+    buy == null
+      ? 'The buy side gave no quote, so the sell side was tested on a fixed token amount — not on a matched round trip.'
+      : null;
+
+  return { ...base, status: 'ok', warning, note };
 }
 
 /** The honest answer when the test could not run at all. */

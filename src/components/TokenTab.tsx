@@ -124,6 +124,7 @@ export default function TokenTab({
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [watchNote, setWatchNote] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
   const [watched, setWatched] = useState<WatchedItem[]>(() => loadWatch());
   // Compare two tokens: the second input is optional and the single-check
@@ -163,6 +164,8 @@ export default function TokenTab({
     setExplanation(null);
     setCopied(false);
     setLinkCopied(false);
+    setImageFailed(false);
+    setWatchNote(null);
     setChartOpen(false);
     setDeep(null);
     setDeepBusy(false);
@@ -285,17 +288,44 @@ export default function TokenTab({
   function toggleWatch() {
     if (scan == null) return;
     const exists = watched.some((w) => w.mint === scan.mint);
+    if (exists) {
+      setWatchNote(null);
+      setWatched(removeFromWatch(scan.mint));
+      return;
+    }
+    // The list holds ten entries: adding an eleventh drops the oldest one, and
+    // that is said out loud instead of happening quietly.
+    setWatchNote(
+      watched.length >= 10
+        ? 'The watchlist holds ten tokens, so the oldest one was dropped.'
+        : null,
+    );
     setWatched(
-      exists
-        ? removeFromWatch(scan.mint)
-        : addToWatch({
-            mint: scan.mint,
-            symbol: scan.symbol,
-            name: scan.name,
-            verdict: scan.verdict,
-            score: scan.score,
-            at: new Date().toISOString(),
-          }),
+      addToWatch({
+        mint: scan.mint,
+        symbol: scan.symbol,
+        name: scan.name,
+        verdict: scan.verdict,
+        score: scan.score,
+        at: new Date().toISOString(),
+      }),
+    );
+  }
+
+  /** Replace the saved score with the one just seen, so the next check compares
+   *  against today's figure instead of an older one. */
+  function updateSavedScore() {
+    if (scan == null) return;
+    setWatchNote(null);
+    setWatched(
+      addToWatch({
+        mint: scan.mint,
+        symbol: scan.symbol,
+        name: scan.name,
+        verdict: scan.verdict,
+        score: scan.score,
+        at: new Date().toISOString(),
+      }),
     );
   }
 
@@ -308,6 +338,15 @@ export default function TokenTab({
           scan.topHolders.reduce((sum, holder) => sum + holder.sharePct, 0),
         )
       : null;
+
+  // What the top-10 count left out, so the figure can be audited instead of
+  // taken on trust. A false flag means nothing was found — never that it was ok.
+  const leftOut =
+    scan == null
+      ? 0
+      : (scan.excluded.pool ? 1 : 0) +
+        (scan.excluded.burn ? 1 : 0) +
+        (scan.excluded.exchange ? 1 : 0);
 
   const chartUrl = scan != null && scan.dexId != null ? chartEmbedUrl(scan.mint) : null;
   // When this token is watched, compare the score seen now with the saved one.
@@ -336,14 +375,16 @@ export default function TokenTab({
         </button>
       </div>
 
-      {mode === 'wallet' && (
+      {/* The wallet check stays mounted while hidden: opening one of its
+          holdings must never throw the wallet report away. */}
+      <div hidden={mode !== 'wallet'}>
         <WalletCheck
           onOpenToken={(mint) => {
             setMode('token');
             void run(mint);
           }}
         />
-      )}
+      </div>
 
       <div className="card" hidden={mode === 'wallet'}>
         <h2>Check Solana Token</h2>
@@ -606,7 +647,9 @@ export default function TokenTab({
                 {scan.token2022 == null
                   ? 'Unknown'
                   : scan.token2022.is2022
-                    ? `Yes — ${scan.token2022.found.join(', ') || 'no risky extensions'} (−${scan.token2022.penalty})`
+                    ? scan.token2022.found.length > 0
+                      ? `Yes — ${scan.token2022.found.join(', ')} (−${scan.token2022.penalty} points)`
+                      : 'Yes — no risky extension'
                     : 'No (standard SPL)'}
               </div>
             </div>
@@ -614,11 +657,19 @@ export default function TokenTab({
 
           <SellTest sell={scan.sell} symbol={scan.symbol} />
 
-          <DeepChecks deep={deep} busy={deepBusy} />
+          <DeepChecks
+            deep={deep}
+            busy={deepBusy}
+            onRetry={scan != null ? () => void runDeep(scan) : undefined}
+          />
 
           {scan.topHolders.length > 0 && (
             <>
               <h3>Top 5 holders</h3>
+              <div className="holder-row holder-head">
+                <span>Token account</span>
+                <span>Share</span>
+              </div>
               {scan.topHolders.map((h) => (
                 <div className="holder-row" key={h.address}>
                   <span className="mono">
@@ -627,10 +678,21 @@ export default function TokenTab({
                   <span>{fmtPct(h.sharePct)}</span>
                 </div>
               ))}
-              <p className="hint" style={{ marginTop: 8 }}>
-                Pool vaults, burned tokens, and verified exchange wallets are excluded
-                from the top-10 count.
-              </p>
+              <h3>Left out of the count</h3>
+              {leftOut === 0 ? (
+                <p className="hint" style={{ marginBottom: 0 }}>
+                  No pool vault, burned supply or exchange wallet was among the largest
+                  accounts this time.
+                </p>
+              ) : (
+                <div className="chips">
+                  {scan.excluded.pool && <span className="chip neutral">Pool vault</span>}
+                  {scan.excluded.burn && <span className="chip neutral">Burned supply</span>}
+                  {scan.excluded.exchange && (
+                    <span className="chip neutral">Exchange wallet</span>
+                  )}
+                </div>
+              )}
               {scan.dexId != null && !scan.excluded.poolChecked && (
                 <p className="warn-hint">
                   Pool vault not derived for {dexLabel(scan.dexId)} yet — the top-10 count
@@ -719,9 +781,25 @@ export default function TokenTab({
               This browser could not draw the image. A screenshot still works.
             </p>
           )}
-          <button className="btn secondary" onClick={toggleWatch}>
-            {savedScore != null ? 'Stop watching this token' : 'Watch this token'}
-          </button>
+          <div className="btn-row">
+            <button
+              className="btn secondary"
+              disabled={loading}
+              aria-busy={loading}
+              onClick={() => void run(scan.mint)}
+            >
+              {loading ? 'Checking…' : 'Check it again'}
+            </button>
+            <button className="btn secondary" onClick={toggleWatch}>
+              {savedScore != null ? 'Stop watching' : 'Watch this token'}
+            </button>
+          </div>
+          {drop > 0 && (
+            <button className="btn secondary" onClick={updateSavedScore}>
+              Save the new score ({scan.score}) as the baseline
+            </button>
+          )}
+          {watchNote != null && <p className="fetch-note">{watchNote}</p>}
           <button className="btn" onClick={onMakeContent}>
             Make Content →
           </button>
@@ -754,7 +832,8 @@ export default function TokenTab({
       )}
 
       <details className="card how" hidden={mode === 'wallet'}>
-        <summary>How the score works</summary>        <div className="how-body">
+        <summary>How the score works</summary>
+        <div className="how-body">
           <p className="hint">
             100 points, computed in your browser from live on-chain data. No fake scores:
             if a fetch fails you see an error, never an invented number.

@@ -159,7 +159,16 @@ function LockSection({ lock }: { lock: LockReport }) {
 }
 
 /** The deeper checks, on screen. Nothing here is part of the score. */
-export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; busy: boolean }) {
+export default function DeepChecks({
+  deep,
+  busy,
+  onRetry,
+}: {
+  deep: DeepCheck | null;
+  busy: boolean;
+  /** Run the deeper pass again, when something in it could not be read. */
+  onRetry?: () => void;
+}) {
   if (busy) {
     return (
       <p className="loading" role="status">
@@ -168,6 +177,11 @@ export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; bus
     );
   }
   if (deep == null) return null;
+  // A part that did not answer is retryable: the chain may answer the next
+  // time, and an "unknown" the reader can ask again is worth more than one
+  // they can only stare at.
+  const incomplete =
+    deep.bundle == null || deep.creator == null || deep.lock == null || deep.notes.length > 0;
   return (
     <>
       <h3>Holder groups</h3>
@@ -200,6 +214,11 @@ export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; bus
           {note}
         </p>
       ))}
+      {onRetry != null && incomplete && (
+        <button className="btn secondary" onClick={onRetry}>
+          Retry the deeper checks
+        </button>
+      )}
     </>
   );
 }

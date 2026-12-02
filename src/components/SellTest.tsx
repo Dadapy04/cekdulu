@@ -19,15 +19,21 @@ export default function SellTest({ sell, symbol }: { sell: SellReport; symbol: s
         Sell test <span className={`badge ${tone}`}>{sellStatusLabel(sell.status)}</span>
       </h3>
       <p className="hint" style={{ marginBottom: 6 }}>
-        Two read-only quotes: a small buy, then selling exactly what that buy would return.
-        Nothing is signed, nothing is traded.
+        {sell.buyTokens == null
+          ? 'Read-only quotes only: no buy quote came back, so just the sell side was tested. Nothing is signed, nothing is traded.'
+          : 'Two read-only quotes: a small buy, then selling exactly what that buy would return. Nothing is signed, nothing is traded.'}
       </p>
-      {sell.buyTokens != null && (
+      {sell.buyTokens != null ? (
         <div className="holder-row">
           <span>Buy {fmtUsdFine(sell.testUsd)}</span>
           <span>
             {fmtTokens(sell.buyTokens)} {symbol}
           </span>
+        </div>
+      ) : (
+        <div className="holder-row">
+          <span>Buy {fmtUsdFine(sell.testUsd)}</span>
+          <span className="value-warn">no quote</span>
         </div>
       )}
       {sell.buyTokens != null && sell.sellUsd != null && (

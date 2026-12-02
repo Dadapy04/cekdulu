@@ -558,6 +558,22 @@ check(
 );
 check('the round-trip cost is measured from the two quotes', healthy.roundTripLossPct === 1, String(healthy.roundTripLossPct));
 check('the bought amount is reported in whole tokens', healthy.buyTokens === 1000, String(healthy.buyTokens));
+check('a matched round trip has nothing to explain', healthy.note === null, String(healthy.note));
+
+// When the buy direction gave no quote, the sell side was still tested — on a
+// fixed token amount, not on what a buy would really return. The card must say
+// that instead of showing a round trip nobody measured.
+const sellOnly = assessSell({ testUsd: 1, decimals: 6, buy: null, sell: sellOk });
+check(
+  'a sell-only test says the round trip was not matched',
+  sellOnly.status === 'ok' && sellOnly.note != null && /fixed token amount/.test(sellOnly.note),
+  `${sellOnly.status} ${String(sellOnly.note)}`,
+);
+check(
+  'a sell-only test never claims a round-trip cost',
+  sellOnly.roundTripLossPct === null && sellOnly.buyTokens === null,
+  JSON.stringify(sellOnly),
+);
 
 const noSell = assessSell({ testUsd: 1, decimals: 6, buy: buyOk, sell: null });
 check('no sell quote is unknown, never sellable', noSell.status === 'no-quote' && noSell.warning === null, noSell.status);

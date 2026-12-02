@@ -44,6 +44,14 @@ back, an active mint authority, one group holding most of the supply, a creator
 whose other tokens are rugged, a pool nobody locked. They are checks to make,
 never advice to buy.
 
+The top-10 figure can be audited: the card names what was **left out of the
+count** (the pool vault, burned supply, a verified exchange wallet), so a
+concentration number is never just a mystery. A result can also be **checked
+again** live, the deeper pass can be **retried** when one of its reads failed,
+and a watched token whose score fell offers to save the new score as the
+baseline. The sell test only calls itself a matched round trip when a buy quote
+came back; without one it says the sell side was tested on a fixed token amount.
+
 ### Share links
 
 Every result has a "Copy share link". The link carries only the input, so

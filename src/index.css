@@ -26,6 +26,12 @@
   box-sizing: border-box;
 }
 
+/* A panel kept mounted (so its result survives switching away) but hidden
+   must never be painted, whatever display its own rule sets. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -914,6 +920,33 @@ ul.flags .flag-label.low {
   padding: 4px 10px;
   font-size: 12.5px;
   color: #7dd3fc;
+}
+
+/* A quiet chip: a fact about the check, not a warning. */
+.chip.neutral {
+  background: rgba(148, 163, 184, 0.1);
+  border-color: var(--border-soft);
+  color: var(--muted);
+}
+
+/* The column names above a holder table, so an address is never mistaken for
+   a wallet. */
+.holder-row.holder-head {
+  padding: 0 0 6px;
+  border-bottom: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.holder-row.holder-head > span:first-child {
+  color: var(--muted-2);
+}
+
+.holder-row.holder-head > span:last-child {
+  font-weight: 800;
 }
 
 /* ---------- Recent checks ---------- */

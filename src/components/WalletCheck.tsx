@@ -3,6 +3,8 @@ import { extractMints } from '../lib/mintinput';
 import { scanWallet, type WalletReport } from '../lib/walletcheck';
 import { fmtUsd } from '../lib/format';
 import { fmtTokens } from '../lib/sellquote';
+import { copyText } from '../lib/clipboard';
+import ScoreRing from './ScoreRing';
 
 const TONES: Record<string, string> = {
   Safe: 'safe',
@@ -30,6 +32,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   const [hint, setHint] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [report, setReport] = useState<WalletReport | null>(null);
+  const [copied, setCopied] = useState(false);
 
   async function run(value: string) {
     const address = extractMints(value)[0];
@@ -40,6 +43,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
     setHint(false);
     setError(null);
     setReport(null);
+    setCopied(false);
     setBusy(true);
     setProgress({ done: 0, total: 0 });
     try {
@@ -60,6 +64,29 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing || busy) return;
     void run(input);
+  }
+
+  /** The same plain text the token check copies: the wallet, its verdict, and
+   *  the per-token rows behind that verdict. */
+  async function copySummary() {
+    if (report == null) return;
+    const s = report.summary;
+    const scored = report.rows.filter((row) => row.score != null).length;
+    const lines = [
+      `CheckFirst — wallet ${report.address}`,
+      s.score != null && s.verdict != null
+        ? `Wallet score ${s.score}/100 · ${s.verdict}`
+        : 'No holding could be scored',
+      `${scored} of ${report.holdings.length} tokens scored · Safe ${s.counts.safe} · Caution ${s.counts.caution} · High risk ${s.counts.risk}`,
+      ...(s.worst != null
+        ? [`Weakest holding: ${s.worst.symbol ?? short(s.worst.mint)} at ${s.worst.score}/100`]
+        : []),
+      'Each row uses the same score model as Check Token. Not financial advice.',
+    ];
+    if (await copyText(lines.join('\n'))) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    }
   }
 
   return (
@@ -101,24 +128,34 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
 
       {report != null && (
         <div className={`card result ${tone(report.summary.verdict)}`} aria-live="polite">
-          <div className="score-meta">
-            <div className="name">{short(report.address)}</div>
-            <div className="sub">
-              <span>
-                {report.rows.filter((row) => row.score != null).length} of {report.holdings.length}{' '}
-                tokens scored
-              </span>
-              {report.summary.totalValueUsd != null && (
-                <span>≈ {fmtUsd(report.summary.totalValueUsd)} priced</span>
+          <div className="score-wrap">
+            {report.summary.score != null && report.summary.verdict != null && (
+              <ScoreRing
+                size={116}
+                score={report.summary.score}
+                verdict={report.summary.verdict}
+                ariaLabel={`Wallet score ${report.summary.score} out of 100`}
+              />
+            )}
+            <div className="score-meta">
+              <div className="name">{short(report.address)}</div>
+              <div className="sub">
+                <span>
+                  {report.rows.filter((row) => row.score != null).length} of{' '}
+                  {report.holdings.length} tokens scored
+                </span>
+                {report.summary.totalValueUsd != null && (
+                  <span>≈ {fmtUsd(report.summary.totalValueUsd)} priced</span>
+                )}
+              </div>
+              {report.summary.verdict != null ? (
+                <span className={`badge ${tone(report.summary.verdict)}`}>
+                  {report.summary.verdict} · {report.summary.score}/100
+                </span>
+              ) : (
+                <span className="badge neutral">No token could be scored</span>
               )}
             </div>
-            {report.summary.verdict != null ? (
-              <span className={`badge ${tone(report.summary.verdict)}`}>
-                {report.summary.verdict} · {report.summary.score}/100
-              </span>
-            ) : (
-              <span className="badge neutral">No token could be scored</span>
-            )}
           </div>
 
           <div className="stat-grid">
@@ -190,6 +227,11 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
             </p>
           )}
           {report.note != null && <p className="fetch-note">{report.note}</p>}
+          <div className="btn-row">
+            <button className="btn secondary" onClick={() => void copySummary()}>
+              {copied ? 'Copied' : 'Copy summary'}
+            </button>
+          </div>
         </div>
       )}
     </>
