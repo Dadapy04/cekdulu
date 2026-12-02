@@ -6,6 +6,8 @@ import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { chartEmbedUrl } from '../lib/chart';
 import { compareRows, toFacts } from '../lib/compare';
+import { tokenCardModel } from '../lib/sharecard';
+import { downloadShareCard } from '../lib/sharecardimage';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import {
   addToWatch,
@@ -108,6 +110,7 @@ export default function TokenTab({
   const [chartOpen, setChartOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
   const [watched, setWatched] = useState<WatchedItem[]>(() => loadWatch());
   // Compare two tokens: the second input is optional and the single-check
@@ -627,6 +630,20 @@ export default function TokenTab({
               {linkCopied ? 'Link copied' : 'Copy share link'}
             </button>
           </div>
+          <button
+            className="btn secondary"
+            onClick={() => {
+              if (scan == null) return;
+              setImageFailed(!downloadShareCard(tokenCardModel(scan)));
+            }}
+          >
+            Download share image
+          </button>
+          {imageFailed && (
+            <p className="fetch-note">
+              This browser could not draw the image. A screenshot still works.
+            </p>
+          )}
           <button className="btn secondary" onClick={toggleWatch}>
             {savedScore != null ? 'Stop watching this token' : 'Watch this token'}
           </button>

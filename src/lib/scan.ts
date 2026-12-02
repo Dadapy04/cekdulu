@@ -14,7 +14,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { extractMints } from './mintinput';
 import {
-  checkSellable,
+  simulateSell,
   fetchDexPair,
   fetchPairBaseMint,
   fetchRawAccount,
@@ -27,6 +27,7 @@ import {
   type MintInfo,
   type RugCheckInfo,
 } from './proxy';
+import { SELL_NOT_RUN, type SellReport } from './sellquote';
 
 export type Verdict = 'Safe' | 'Caution' | 'High Risk';
 
@@ -66,6 +67,9 @@ export interface TokenScan {
   excluded: { pool: boolean; burn: boolean; exchange: boolean; poolChecked: boolean };
   token2022: { is2022: boolean; penalty: number; found: string[] } | null;
   sellable: boolean | null;
+  /** The sell simulation: a buy quote, then a sell quote for exactly what
+   *  that buy would return. Never a trade, and never a score input. */
+  sell: SellReport;
   rugcheck: RugCheckInfo | null;
   reasons: string[];
   dexUrl: string | null;
@@ -361,10 +365,11 @@ export async function scanToken(input: string): Promise<TokenScan> {
     ),
   );
 
-  // 4) Holders + sellability + Token-2022 + RugCheck, in parallel.
-  const [largest, sellable, token2022, rugcheck] = await Promise.all([
+  // 4) Holders + the sell simulation + Token-2022 + RugCheck, in parallel.
+  //    The simulation is two read-only Jupiter quotes — nothing is signed.
+  const [largest, sell, token2022, rugcheck] = await Promise.all([
     getLargestAccounts(mint),
-    checkSellable(mint, mintData.decimals),
+    simulateSell(mint, mintData.decimals).catch((): SellReport => SELL_NOT_RUN),
     checkToken2022(mint).catch(() => null),
     fetchRugCheck(mint),
   ]);
@@ -439,8 +444,12 @@ export async function scanToken(input: string): Promise<TokenScan> {
       `This is a Token-2022 token with risky extensions: ${token2022.found.join(', ')} (−${penalty} points).`,
     );
   }
-  if (sellable === false) {
-    reasons.push('A small test sell on Jupiter returned no quote — the token may not be sellable right now.');
+  if (sell.status === 'blocked') {
+    reasons.push('A quoted sell returns nothing — a token that buys but cannot be sold is the classic honeypot.');
+  } else if (sell.warning != null) {
+    reasons.push(sell.warning);
+  } else if (sell.status === 'no-quote') {
+    reasons.push('The sell test got no sell quote, so sellability is unknown — not confirmed.');
   }
   if (reasons.length === 0) {
     reasons.push('No major red flags detected in this check.');
@@ -486,7 +495,8 @@ export async function scanToken(input: string): Promise<TokenScan> {
       poolChecked,
     },
     token2022,
-    sellable,
+    sellable: sell.status === 'ok' ? true : sell.status === 'blocked' ? false : null,
+    sell,
     rugcheck,
     reasons,
     dexUrl: pair != null ? `https://dexscreener.com/solana/${pair.pairAddress}` : null,

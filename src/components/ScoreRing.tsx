@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react';
-
-/** Safe → green, Caution → amber, everything else → red. */
-export function verdictColor(verdict: string): string {
-  if (verdict === 'Safe') return '#22c55e';
-  if (verdict === 'Caution') return '#f59e0b';
-  return '#ef4444';
-}
+import { verdictColor } from '../lib/colors';
 
 /** The score dial used by both check tabs: the arc sweeps into place on
  *  mount, and the track stays visible at 0 so a zero score never looks

@@ -23,7 +23,9 @@ Indonesian name, *CekDulu*).
 Both check tabs remember the last six checks of their own kind in
 `localStorage` (no account, no server) as tappable chips — tapping one re-runs
 the check live, never a cached score. Results also carry a "Copy summary"
-button so a finding can be pasted into a post or a DM as plain text.
+button so a finding can be pasted into a post or a DM as plain text. Both
+result cards can also be downloaded as a 1080×1080 PNG, drawn on the device in
+a canvas — no server and no image service.
 
 A token result can also be **watched**: up to ten tokens stay in
 `localStorage`, each with the score that was seen when it was watched. Tapping

@@ -5,6 +5,14 @@
 // bundle. Public RPC / DexScreener / Jupiter are only fallbacks or
 // public endpoints that need no key at all.
 
+import {
+  USDC_DECIMALS,
+  assessSell,
+  parseQuote,
+  type Quote,
+  type SellReport,
+} from './sellquote';
+
 export const PROXY_URL = 'https://rugradar-proxy.dadapy04.workers.dev';
 const PROXY_RPC = `${PROXY_URL}/rpc`;
 const PUBLIC_RPC = 'https://solana-rpc.publicnode.com';
@@ -306,32 +314,54 @@ export async function fetchRugCheck(mint: string): Promise<RugCheckInfo | null> 
   }
 }
 
-// ---------- Jupiter sellability (via proxy, informational only) ----------
+// ---------- Jupiter quotes: the sell simulation (via proxy, read-only) ----------
 
-/** True when a small test sell actually returns a quote. */
-export async function checkSellable(
-  mint: string,
-  decimals: number,
-): Promise<boolean | null> {
-  const amount = Math.floor(100 * 10 ** decimals); // sell 100 tokens
+/** Size of the simulated buy. A quote costs nothing — no trade is ever
+ *  signed or sent, not even a test one. */
+const TEST_BUY_USD = 1;
+const TEST_BUY_RAW = BigInt(TEST_BUY_USD) * 10n ** BigInt(USDC_DECIMALS);
+/** Tokens to try selling when the buy direction gave no quote at all. */
+const FALLBACK_SELL_TOKENS = 100;
+
+/** One read-only Jupiter quote. Null means "no usable quote", and the caller
+ *  must treat that as unknown — never as "cannot sell". */
+export async function fetchJupiterQuote(
+  inputMint: string,
+  outputMint: string,
+  amount: bigint,
+  slippageBps = 50,
+): Promise<Quote | null> {
+  if (amount <= 0n) return null;
   const url =
-    `${PROXY_URL}/jupiter/quote?inputMint=${mint}` +
-    `&outputMint=${USDC_MINT}&amount=${amount}&slippageBps=50`;
+    `${PROXY_URL}/jupiter/quote?inputMint=${inputMint}` +
+    `&outputMint=${outputMint}&amount=${amount.toString()}&slippageBps=${slippageBps}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
     if (!res.ok) return null;
-    const json = (await res.json()) as { outAmount?: string };
-    // No quote in the answer means "cannot tell", not "cannot sell": a
-    // test that never ran must not be reported as a failed sell.
-    if (json.outAmount == null) return null;
-    return BigInt(json.outAmount) > 0n;
+    return parseQuote(await res.json());
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The sell simulation, in two quotes: buy a small USDC amount, then sell
+ *  exactly the tokens that buy would have returned. Nothing is executed. */
+export async function simulateSell(mint: string, decimals: number): Promise<SellReport> {
+  const buy = await fetchJupiterQuote(USDC_MINT, mint, TEST_BUY_RAW);
+  // Without a buy quote, still ask the sell side for a fixed token amount:
+  // a working token→USDC route must not be called unknown just because the
+  // USDC→token direction failed.
+  const fallback =
+    Number.isInteger(decimals) && decimals >= 0 && decimals <= 18
+      ? BigInt(Math.floor(FALLBACK_SELL_TOKENS * 10 ** decimals))
+      : 0n;
+  const sellAmount = buy != null ? buy.outAmount : fallback;
+  const sell = await fetchJupiterQuote(mint, USDC_MINT, sellAmount);
+  return assessSell({ testUsd: TEST_BUY_USD, decimals, buy, sell });
 }
 
 // ---------- DexScreener pair → token (pair links) ----------

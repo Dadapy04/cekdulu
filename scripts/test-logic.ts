@@ -16,8 +16,16 @@ import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
+import {
+  assessSell,
+  parseQuote,
+  readImpactPct,
+  sellStatusLabel,
+} from '../src/lib/sellquote';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
+import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
+import type { TokenScan } from '../src/lib/scan';
 
 let failures = 0;
 
@@ -371,6 +379,62 @@ check(
   JSON.stringify(splitHolderShares(120, 130, 140)),
 );
 
+// ---------- Share card image ----------
+
+const linkCard = linkCardModel({
+  url: 'https://scammer.xyz',
+  host: 'scammer.xyz',
+  verdict: 'High Risk',
+  riskScore: 55,
+  flags: [
+    { level: 'high', label: 'Display text ≠ real destination', detail: 'x' },
+    { level: 'medium', label: 'Suspicious domain extension', detail: 'y' },
+    { level: 'low', label: 'Very long address', detail: 'z' },
+  ],
+  checkedAt: new Date(0).toISOString(),
+});
+check('the card takes the verdict colour', linkCard.color === '#ef4444', linkCard.color);
+check(
+  'the card shows at most two findings',
+  linkCard.lines.length === 2 && linkCard.lines[0] === 'Display text ≠ real destination',
+  JSON.stringify(linkCard.lines),
+);
+check(
+  'the card carries the score and the demo URL',
+  linkCard.score === '55' && linkCard.footer === DEMO_URL,
+  JSON.stringify(linkCard),
+);
+const tokenCard = tokenCardModel({
+  name: 'Bonk',
+  symbol: 'BONK',
+  mint: BONK_MINT,
+  score: 81,
+  verdict: 'Caution',
+  reasons: ['a', 'b', 'c'],
+} as unknown as TokenScan);
+check(
+  'the token card names the ticker',
+  tokenCard.title === 'Bonk (BONK)' && tokenCard.color === '#f59e0b',
+  `${tokenCard.title} ${tokenCard.color}`,
+);
+check(
+  'a long card title is trimmed',
+  tokenCardModel({
+    name: 'x'.repeat(60),
+    symbol: 'X',
+    mint: BONK_MINT,
+    score: 1,
+    verdict: 'High Risk',
+    reasons: [],
+  } as unknown as TokenScan).title.length <= 34,
+);
+check(
+  'wrapText breaks on words',
+  wrapText('one two three four', 8).join('|') === 'one two|three|four',
+  wrapText('one two three four', 8).join('|'),
+);
+check('wrapText on nothing is empty', wrapText('   ', 10).length === 0);
+
 // ---------- Comparing two tokens ----------
 
 const factsA = {
@@ -438,6 +502,70 @@ check(
 check('scoreDrop counts a fall', scoreDrop(81, 60) === 21, String(scoreDrop(81, 60)));
 check('scoreDrop is never negative', scoreDrop(60, 81) === 0, String(scoreDrop(60, 81)));
 check('scoreDrop ignores nonsense', scoreDrop(Number.NaN, 60) === 0);
+
+// ---------- Sell simulation (two read-only quotes, never a trade) ----------
+
+const TOKEN_Q = 10n ** 6n; // a token with 6 decimals
+const buyOk = { inAmount: 1_000_000n, outAmount: 1_000n * TOKEN_Q, impactPct: 0.01 };
+const sellOk = { inAmount: 1_000n * TOKEN_Q, outAmount: 990_000n, impactPct: 0.01 };
+
+check('a fraction impact is read as percent', readImpactPct('0.05') === 5, String(readImpactPct('0.05')));
+check('an already-percent impact is kept', readImpactPct('12.5') === 12.5, String(readImpactPct('12.5')));
+check(
+  'junk impact is unknown, never zero',
+  readImpactPct('abc') === null && readImpactPct(-1) === null && readImpactPct(null) === null,
+);
+check(
+  'a quote is read from both amounts',
+  parseQuote({ inAmount: '1000000', outAmount: '990000', priceImpactPct: '0.01' }) != null,
+);
+check(
+  'an answer without amounts is no quote at all',
+  parseQuote({}) === null && parseQuote(null) === null && parseQuote({ inAmount: '0', outAmount: '1' }) === null,
+);
+
+const healthy = assessSell({ testUsd: 1, decimals: 6, buy: buyOk, sell: sellOk });
+check(
+  'a healthy round trip is quoted and warns about nothing',
+  healthy.status === 'ok' && healthy.warning === null,
+  JSON.stringify(healthy),
+);
+check('the round-trip cost is measured from the two quotes', healthy.roundTripLossPct === 1, String(healthy.roundTripLossPct));
+check('the bought amount is reported in whole tokens', healthy.buyTokens === 1000, String(healthy.buyTokens));
+
+const noSell = assessSell({ testUsd: 1, decimals: 6, buy: buyOk, sell: null });
+check('no sell quote is unknown, never sellable', noSell.status === 'no-quote' && noSell.warning === null, noSell.status);
+check('the unknown answer is explained in plain words', noSell.note != null && /unknown/i.test(noSell.note), String(noSell.note));
+
+const blocked = assessSell({
+  testUsd: 1,
+  decimals: 6,
+  buy: buyOk,
+  sell: { inAmount: 1_000n * TOKEN_Q, outAmount: 0n, impactPct: 0 },
+});
+check('a zero sell quote is cannot-sell', blocked.status === 'blocked' && blocked.warning != null, blocked.status);
+
+const taxed = assessSell({
+  testUsd: 1,
+  decimals: 6,
+  buy: buyOk,
+  sell: { inAmount: 1_000n * TOKEN_Q, outAmount: 100_000n, impactPct: 0 },
+});
+check(
+  'a 90% round-trip loss is called out',
+  taxed.status === 'ok' && taxed.warning != null && taxed.roundTripLossPct === 90,
+  String(taxed.roundTripLossPct),
+);
+
+check('no quote in either direction is "not run"', assessSell({ testUsd: 1, decimals: 6, buy: null, sell: null }).status === 'unknown');
+check('only a real quote is labelled as sellable', sellStatusLabel('ok') === 'Sell quoted');
+check(
+  'an unproven sell is never labelled sellable',
+  !/sellable/i.test(sellStatusLabel('no-quote')) &&
+    !/sellable/i.test(sellStatusLabel('unknown')) &&
+    !/sellable/i.test(sellStatusLabel('blocked')),
+  `${sellStatusLabel('no-quote')} / ${sellStatusLabel('unknown')} / ${sellStatusLabel('blocked')}`,
+);
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

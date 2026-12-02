@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
 import { explainLink, type AIExplanation } from '../lib/ai';
 import { applyEvidence, fetchLinkEvidence, type LinkEvidence } from '../lib/linkevidence';
+import { linkCardModel } from '../lib/sharecard';
+import { downloadShareCard } from '../lib/sharecardimage';
 import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
@@ -44,6 +46,7 @@ export default function LinkTab({
   const [fetchFailed, setFetchFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('link'));
   // Only the newest run may write to the UI (see TokenTab.run).
   const runId = useRef(0);
@@ -345,6 +348,20 @@ export default function LinkTab({
               {linkCopied ? 'Link copied' : 'Copy share link'}
             </button>
           </div>
+          <button
+            className="btn secondary"
+            onClick={() => {
+              if (check == null) return;
+              setImageFailed(!downloadShareCard(linkCardModel(check)));
+            }}
+          >
+            Download share image
+          </button>
+          {imageFailed && (
+            <p className="fetch-note">
+              This browser could not draw the image. A screenshot still works.
+            </p>
+          )}
           <button className="btn" onClick={onMakeContent}>
             Make Content →
           </button>
