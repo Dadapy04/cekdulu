@@ -1,4 +1,10 @@
-import { fmtTokens, fmtUsdFine, sellStatusLabel, type SellReport } from '../lib/sellquote';
+import {
+  fmtTokens,
+  fmtUsdFine,
+  roundTripLabel,
+  sellStatusLabel,
+  type SellReport,
+} from '../lib/sellquote';
 
 /** The honeypot proof, on screen: a buy quote, the matching sell quote, and
  *  what the round trip really costs. Nothing here is a trade — both numbers
@@ -48,8 +54,7 @@ export default function SellTest({ sell, symbol }: { sell: SellReport; symbol: s
         <div className="holder-row">
           <span>Round trip cost</span>
           <span className={loss >= 25 ? 'value-risk' : loss >= 5 ? 'value-warn' : 'value-ok'}>
-            {loss <= 0 ? '+' : '−'}
-            {Math.abs(loss).toFixed(2)}%
+            {roundTripLabel(loss)}
           </span>
         </div>
       )}

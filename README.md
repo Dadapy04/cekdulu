@@ -50,7 +50,9 @@ concentration number is never just a mystery. A result can also be **checked
 again** live, the deeper pass can be **retried** when one of its reads failed,
 and a watched token whose score fell offers to save the new score as the
 baseline. The sell test only calls itself a matched round trip when a buy quote
-came back; without one it says the sell side was tested on a fixed token amount.
+came back; without one it says the sell side was tested on a fixed token amount,
+and the cost always reads "0.06% lost" or "0.06% gained", never a bare signed
+number that could be read the wrong way.
 
 ### Share links
 
@@ -122,6 +124,10 @@ the result keeps the heuristic verdict and says "live fetch unavailable".
   When the proxy is unreachable, the app uses its built-in template explanation
   and **labels it clearly as "Template"** (not AI).
 - Prompts are written in English, so AI explanations come back in English.
+- The prompt states what each figure means — a revoked mint or freeze authority
+  is good news, 30 of 30 is full marks — so the model cannot call full marks a
+  risk, and every number in its answer is audited against the data block before
+  anyone sees it.
 - The Worker's system message is English too (`worker/cekdulu-ai.js`), so the
   answer language no longer depends on the model. Editing that file changes
   nothing until the Worker is redeployed:

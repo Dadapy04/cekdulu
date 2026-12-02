@@ -158,8 +158,10 @@ tell anyone what to buy. It tells them what to check first.
   holding runs the full token check on it.
 - **Every AI sentence is audited.** The explanation is written from a data
   block of the exact figures the check produced — score, top-10 share, the
-  largest holder, LP lock, mint and freeze state, the sell test — and every
-  number in the answer is checked against that block before it is shown. A
+  largest holder, LP lock, mint and freeze state, the sell test — every number
+  in the answer is checked against that block before it is shown, and the block
+  also says what a figure *means* (a revoked authority is good news, 30 of 30 is
+  full marks), so the model cannot call full marks a risk. A
   figure the evidence does not contain means the draft is thrown away and the
   built-in template, which quotes the same numbers, is used instead. A figure
   the check could not get is written as "not available", never invented.

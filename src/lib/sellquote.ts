@@ -178,6 +178,16 @@ export const SELL_NOT_RUN: SellReport = {
   note: 'The sell test could not run during this check.',
 };
 
+/** The round trip in words. A bare signed number is misread — "−0.06%" looks
+ *  like a gain to one reader and a loss to the next — so a loss and a gain are
+ *  always spelled out, and an unmeasured round trip stays a dash. */
+export function roundTripLabel(lossPct: number | null | undefined): string {
+  if (lossPct == null || !Number.isFinite(lossPct)) return '—';
+  const abs = Math.abs(lossPct).toFixed(2);
+  if (Number(abs) === 0) return '0.00%';
+  return lossPct > 0 ? `${abs}% lost` : `${abs}% gained`;
+}
+
 /** Short label for the result card. "Sellable" is only ever said when a sell
  *  quote really came back. */
 export function sellStatusLabel(status: SellStatus): string {

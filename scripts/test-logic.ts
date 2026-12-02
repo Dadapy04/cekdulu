@@ -21,6 +21,7 @@ import {
   fmtUsdFine,
   parseQuote,
   readImpactPct,
+  roundTripLabel,
   sellStatusLabel,
 } from '../src/lib/sellquote';
 import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/bundle';
@@ -575,6 +576,17 @@ check(
   JSON.stringify(sellOnly),
 );
 
+// A signed round-trip number is misread: "−0.06%" looks like a gain to one
+// reader and a loss to the next, so the row says which one it is.
+check('a round-trip loss is spelled out', roundTripLabel(0.06) === '0.06% lost', roundTripLabel(0.06));
+check(
+  'a round-trip gain is spelled out',
+  roundTripLabel(-0.5) === '0.50% gained',
+  roundTripLabel(-0.5),
+);
+check('a free round trip is zero, not a loss', roundTripLabel(0) === '0.00%', roundTripLabel(0));
+check('an unmeasured round trip stays a dash', roundTripLabel(null) === '—');
+
 const noSell = assessSell({ testUsd: 1, decimals: 6, buy: buyOk, sell: null });
 check('no sell quote is unknown, never sellable', noSell.status === 'no-quote' && noSell.warning === null, noSell.status);
 check('the unknown answer is explained in plain words', noSell.note != null && /unknown/i.test(noSell.note), String(noSell.note));
@@ -1008,6 +1020,13 @@ check(
   'the prompt carries the data and the rule',
   tokenPrompt(evidence).includes('DATA:') && tokenPrompt(evidence).includes('Never invent'),
 );
+// The model called a revoked authority "a risk" in the live demo while it
+// scored 20/20, so the prompt now states what the figures mean.
+check(
+  'the prompt says a revoked authority is a strength',
+  /REVOKED mint or freeze authority is good news/.test(tokenPrompt(evidence)),
+  tokenPrompt(evidence).slice(0, 80),
+);
 
 const evidenceScan = {
   name: 'Bonk',
@@ -1043,6 +1062,23 @@ const fact = (label: string): string =>
   builtEvidence.find((line) => line.label === label)?.text ?? '';
 check('the evidence quotes the exact holder share', fact('Top-10 holders') === '34.2% of supply', fact('Top-10 holders'));
 check('the evidence quotes the LP lock as it stands', fact('LP locked') === '45%', fact('LP locked'));
+// The live AI called the revoked authorities "a risk" while they scored 20/20,
+// so the data block now says what a revocation means.
+const revokedEvidence = buildTokenEvidence({
+  ...evidenceScan,
+  mintAuthorityRevoked: true,
+  freezeAuthorityRevoked: true,
+} as unknown as TokenScan);
+check(
+  'a revoked authority is explained as good news, never a risk',
+  revokedEvidence.some(
+    (line) => line.label === 'Mint authority' && line.text.includes('no new supply'),
+  ) &&
+    revokedEvidence.some(
+      (line) => line.label === 'Freeze authority' && line.text.includes('no balance can be frozen'),
+    ),
+  JSON.stringify(revokedEvidence.slice(2, 4)),
+);
 check(
   'a figure the check did not get says not available',
   buildTokenEvidence({

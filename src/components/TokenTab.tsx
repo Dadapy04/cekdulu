@@ -22,7 +22,7 @@ import WalletCheck from './WalletCheck';
 import NextSteps from './NextSteps';
 import { nextSteps } from '../lib/nextsteps';
 import { deepenToken, type DeepCheck } from '../lib/deep';
-import { sellStatusLabel } from '../lib/sellquote';
+import { roundTripLabel, sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
 import HolderBar from './HolderBar';
 
@@ -232,7 +232,9 @@ export default function TokenTab({
       `CheckFirst — ${scan.name} (${scan.symbol})`,
       `Score ${scan.score}/100 · ${scan.verdict}`,
       `Sell test: ${sellStatusLabel(scan.sell.status)}${
-        loss != null ? ` (a $${scan.sell.testUsd.toFixed(2)} round trip costs ${loss.toFixed(1)}%)` : ''
+        loss != null
+          ? ` (a $${scan.sell.testUsd.toFixed(2)} round trip: ${roundTripLabel(loss)})`
+          : ''
       }`,
       ...(scan.top10SharePct != null
         ? [`Top-10 holders ${scan.top10SharePct.toFixed(1)}% of supply`]

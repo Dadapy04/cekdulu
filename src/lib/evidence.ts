@@ -14,6 +14,7 @@
 // in — that is the whole point of the exercise.
 
 import { fmtUsd } from './format';
+import { roundTripLabel } from './sellquote';
 import type { TokenScan } from './scan';
 
 export interface EvidenceLine {
@@ -76,11 +77,16 @@ export function evidenceBlock(evidence: EvidenceLine[]): string {
 export function tokenPrompt(evidence: EvidenceLine[]): string {
   return (
     'Answer in English only. Explain this Solana token check in simple English anyone can follow, ' +
-    'in at most four short sentences.\n' +
+    'in at most four short sentences, and start straight with the explanation, not with a preamble.\n' +
     'Use ONLY the figures in DATA below, and quote them exactly as they are written. ' +
     'If a figure you want is not in DATA, write "not available" instead of estimating. ' +
     'Never invent a number, never add one that is not in DATA, and do not repeat wallet ' +
     'addresses or the data block itself.\n' +
+    'What the figures mean: a REVOKED mint or freeze authority is good news — nobody can ' +
+    'print supply or freeze a balance — and it is never a risk. Each score is the points ' +
+    'earned out of the best possible, so 20 of 20 or 30 of 30 is full marks; only a part ' +
+    'far below its own best is a concern. Do not call a part a concern when it earned ' +
+    'most of its points.\n' +
     'DATA:\n' +
     evidenceBlock(evidence)
   );
@@ -103,11 +109,15 @@ export function buildTokenEvidence(scan: TokenScan): EvidenceLine[] {
     { label: 'Score', text: `${scan.score} out of 100, verdict ${scan.verdict}` },
     {
       label: 'Mint authority',
-      text: scan.mintAuthorityRevoked ? 'revoked' : 'still active',
+      text: scan.mintAuthorityRevoked
+        ? 'revoked (no new supply can be printed)'
+        : 'still active (the creator can still print supply)',
     },
     {
       label: 'Freeze authority',
-      text: scan.freezeAuthorityRevoked ? 'revoked' : 'still active',
+      text: scan.freezeAuthorityRevoked
+        ? 'revoked (no balance can be frozen)'
+        : 'still active (the creator can still freeze a balance)',
     },
     { label: 'Top-10 holders', text: top10 },
     { label: 'Largest holder', text: top1 },
@@ -132,7 +142,7 @@ export function buildTokenEvidence(scan: TokenScan): EvidenceLine[] {
           ? `a sell quote came back${
               sell.roundTripLossPct == null
                 ? ''
-                : `, and a buy-then-sell round trip costs ${sell.roundTripLossPct.toFixed(1)}%`
+                : `, and a buy-then-sell round trip: ${roundTripLabel(sell.roundTripLossPct)}`
             }${sell.warning == null ? '' : ', with extreme slippage'}`
           : sell.status === 'blocked'
             ? 'cannot sell: the sell quote returns nothing'
