@@ -63,8 +63,19 @@ nobody knows how, and nobody does it before every trade.
 
 That is what CheckFirst does. Paste a token address and in three seconds you
 get a 0–100 safety score with a plain-language explanation of exactly what is
-risky and why — before you spend a single dollar. The same idea covers links:
-paste any link before you click it, and the app flags the tricks scammers use.
+risky and why — before you spend a single dollar.
+
+It also covers the two moments when people actually lose their money. First,
+the link itself: scammers send fake airdrop and wallet-verify links that look
+exactly like the real site, but steal your wallet the moment you connect it.
+Check Link reads the address before you click and flags the tricks — lookalike
+domains, the "@" trick, shorteners, suspicious endings, and display text that
+points somewhere else. Second, the trade itself: a scam token can let you buy
+but never sell, freeze your coins after you buy, or drain the money pool the
+moment you trade. The token score flags exactly those traps, and the sell test
+checks whether anyone can actually sell the token back.
+
+The same idea covers links: paste any link before you click it, and the app flags the tricks scammers use.
 And because scams spread through shares, one tap turns any result into a
 Shorts script, so the warning travels as fast as the hype.
 
