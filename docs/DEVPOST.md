@@ -125,6 +125,12 @@ tell anyone what to buy. It tells them what to check first.
 - **Link check is a heuristic.** It reads the address, then the Worker fetches the
   URL for its redirects and status (no cookies, private hosts refused). The page is
   never rendered, and the app says so on screen.
+- **Groups, not single wallets.** The top ten holders are clustered where two
+  wallets were funded by the same wallet, first appeared within two minutes of
+  each other, or hold near-identical balances; one group holding a large share
+  is flagged, in the same bands the holder score uses. Grouping is information
+  only — it never changes the score. The creator is named when it still holds
+  supply.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 
@@ -165,7 +171,6 @@ and the model's rules on screen mattered more than the number.
 ## What is next
 
 - Derive Orca and Meteora pool vaults (today the app warns instead).
-- A bundle and dev-wallet check.
 - Check Link: opt-in reputation lookups that do not require opening the page.
 
 ## Built with

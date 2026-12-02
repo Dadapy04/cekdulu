@@ -22,6 +22,7 @@ import {
   readImpactPct,
   sellStatusLabel,
 } from '../src/lib/sellquote';
+import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/bundle';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -570,6 +571,94 @@ check(
     !/sellable/i.test(sellStatusLabel('unknown')) &&
     !/sellable/i.test(sellStatusLabel('blocked')),
   `${sellStatusLabel('no-quote')} / ${sellStatusLabel('unknown')} / ${sellStatusLabel('blocked')}`,
+);
+
+// ---------- Bundle detection (groups, never a score input) ----------
+
+const factOf = (
+  address: string,
+  sharePct: number,
+  owner: string | null,
+  funder: string | null,
+  firstSeenAt: number | null,
+): HolderFact => ({ address, sharePct, owner, funder, firstSeenAt });
+
+const plain = clusterHolders([
+  factOf('A1', 12, 'W1', 'F1', 1000),
+  factOf('A2', 12, 'W2', 'F1', 1000),
+  factOf('A3', 21, 'W3', 'F3', 5000),
+  factOf('A4', 5, 'W4', null, null),
+]);
+check(
+  'a shared funder, the same start and equal balances make one group',
+  plain.groups.length === 3,
+  String(plain.groups.length),
+);
+check(
+  'a group sums its members',
+  plain.groups[0].size === 2 && plain.groups[0].sharePct === 24,
+  JSON.stringify(plain.groups[0]),
+);
+check(
+  'every signal behind a group is named',
+  plain.groups[0].signals.join() === 'funder,time,amount',
+  plain.groups[0].signals.join(),
+);
+check('groups are listed biggest first', plain.groups[1].sharePct === 21, String(plain.groups[1].sharePct));
+check('a group under 30% is not flagged', plain.flag === false, plain.band);
+
+const bundled = clusterHolders([
+  factOf('B1', 16, 'X1', 'SHARED', 900),
+  factOf('B2', 16, 'X2', 'SHARED', 960),
+  factOf('B3', 9, 'X3', 'OTHER', 100000),
+]);
+check('a group over 30% is flagged', bundled.flag === true, String(bundled.biggest?.sharePct));
+check('the flag speaks in the score bands', bundled.band === 'heavy', bundled.band);
+check(
+  'a single wallet is never grouped with another',
+  bundled.groups[1].size === 1 && bundled.groups[1].signals.length === 0,
+  JSON.stringify(bundled.groups[1]),
+);
+
+const oneWallet = clusterHolders([
+  factOf('C1', 20, 'SAME', null, null),
+  factOf('C2', 3, 'SAME', null, null),
+  factOf('C3', 40, 'OTHER', null, null),
+]);
+const sameWalletGroup = oneWallet.groups.find((g) => g.holders.includes('C1'));
+check(
+  'two accounts behind one wallet group by the wallet',
+  oneWallet.groups.length === 2 && sameWalletGroup?.size === 2 && sameWalletGroup?.sharePct === 23,
+  JSON.stringify(oneWallet.groups.map((g) => g.size)),
+);
+check(
+  'a signal is never invented',
+  sameWalletGroup?.signals.join() === 'wallet',
+  String(sameWalletGroup?.signals.join()),
+);
+
+const withDev = clusterHolders(
+  [factOf('D1', 14, 'DEV', null, null), factOf('D2', 8, 'OTHER', null, null)],
+  'DEV',
+);
+check(
+  'the dev wallet is named when it still holds supply',
+  withDev.devWallet?.wallet === 'DEV' && withDev.devWallet?.sharePct === 14,
+  JSON.stringify(withDev.devWallet),
+);
+check(
+  'no dev wallet when the authority holds nothing',
+  clusterHolders([factOf('E1', 5, 'OTHER', null, null)], 'DEV').devWallet === null,
+);
+
+check(
+  'the bands are the score thresholds',
+  concentrationBand(19.9) === 'broadly shared' &&
+    concentrationBand(20) === 'concentrated' &&
+    concentrationBand(30) === 'heavy' &&
+    concentrationBand(40) === 'very heavy' &&
+    concentrationBand(50) === 'dominant' &&
+    concentrationBand(70) === 'almost everything',
 );
 
 // ---------- Recent-check store (no storage available under Node) ----------

@@ -17,6 +17,8 @@ import {
   type WatchedItem,
 } from '../lib/watchlist';
 import SellTest from './SellTest';
+import DeepChecks from './DeepChecks';
+import { deepenToken, type DeepCheck } from '../lib/deep';
 import { sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
 import HolderBar from './HolderBar';
@@ -107,6 +109,10 @@ export default function TokenTab({
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
+  // The deeper checks run after the score is on screen, so a slow bundle read
+  // never delays the number everyone came for.
+  const [deep, setDeep] = useState<DeepCheck | null>(null);
+  const [deepBusy, setDeepBusy] = useState(false);
   // The chart iframe is only mounted once the section is opened: it is a
   // third-party embed, so a scan never loads it behind the user's back.
   const [chartOpen, setChartOpen] = useState(false);
@@ -153,6 +159,8 @@ export default function TokenTab({
     setCopied(false);
     setLinkCopied(false);
     setChartOpen(false);
+    setDeep(null);
+    setDeepBusy(false);
     // A fresh single check is not a comparison any more.
     compareId.current += 1;
     setPair(null);
@@ -176,6 +184,7 @@ export default function TokenTab({
       // disabled while the result is already on screen.
       setLoading(false);
       setExplaining(true);
+      void runDeep(result);
       const exp = await explainToken(result);
       if (runId.current !== id) return;
       setExplanation(exp);
@@ -187,6 +196,23 @@ export default function TokenTab({
         setLoading(false);
         setExplaining(false);
       }
+    }
+  }
+
+  /** The slower half of a check: holder groups, and whatever else the deeper
+   *  pass can prove. A newer run cancels this one. */
+  async function runDeep(result: TokenScan) {
+    const id = runId.current;
+    setDeep(null);
+    setDeepBusy(true);
+    try {
+      const found = await deepenToken(result);
+      if (runId.current !== id) return;
+      setDeep(found);
+    } catch {
+      if (runId.current === id) setDeep(null);
+    } finally {
+      if (runId.current === id) setDeepBusy(false);
     }
   }
 
@@ -545,6 +571,8 @@ export default function TokenTab({
           </div>
 
           <SellTest sell={scan.sell} symbol={scan.symbol} />
+
+          <DeepChecks deep={deep} busy={deepBusy} />
 
           {scan.topHolders.length > 0 && (
             <>

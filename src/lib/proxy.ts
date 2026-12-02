@@ -78,6 +78,10 @@ export interface MintInfo {
   supplyUi: number;
   mintAuthorityRevoked: boolean;
   freezeAuthorityRevoked: boolean;
+  /** The wallet that may still mint, when the authority is active. The
+   *  deeper checks use it as the creator's address. */
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
 }
 
 type JsonParsedAccount = {
@@ -119,6 +123,8 @@ export async function readMint(mint: string): Promise<MintInfo> {
     supplyUi: Number(info.supply) / 10 ** info.decimals,
     mintAuthorityRevoked: info.mintAuthority == null,
     freezeAuthorityRevoked: info.freezeAuthority == null,
+    mintAuthority: info.mintAuthority ?? null,
+    freezeAuthority: info.freezeAuthority ?? null,
   };
 }
 
@@ -364,8 +370,187 @@ export async function simulateSell(mint: string, decimals: number): Promise<Sell
   return assessSell({ testUsd: TEST_BUY_USD, decimals, buy, sell });
 }
 
-// ---------- DexScreener pair → token (pair links) ----------
+// ---------- Signatures, transactions and wallet accounts ----------
+//
+// The deeper token checks (bundles, creator history, the LP lock proof) need
+// more than the four reads the score uses. Everything here is best-effort:
+// null means "could not read", and every caller says so on screen instead of
+// inventing an answer.
 
+export interface SignatureInfo {
+  signature: string;
+  blockTime: number | null;
+}
+
+/** Signatures of an address, newest first, or null when they cannot be read. */
+export async function getSignatures(
+  address: string,
+  limit = 60,
+): Promise<SignatureInfo[] | null> {
+  try {
+    const rows = await rpcProxyFirst<{ signature?: string; blockTime?: number | null }[]>(
+      'getSignaturesForAddress',
+      [address, { limit, commitment: 'confirmed' }],
+    );
+    const out: SignatureInfo[] = [];
+    for (const row of rows) {
+      if (typeof row?.signature === 'string') {
+        out.push({ signature: row.signature, blockTime: row.blockTime ?? null });
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** The oldest signature an address has, and whether that really is its
+ *  beginning: only a page that was not full means genesis was reached. */
+export async function getOldestActivity(
+  address: string,
+  limit = 60,
+): Promise<{ signature: string; blockTime: number | null; complete: boolean } | null> {
+  const rows = await getSignatures(address, limit);
+  if (rows == null || rows.length === 0) return null;
+  const oldest = rows[rows.length - 1];
+  return { signature: oldest.signature, blockTime: oldest.blockTime, complete: rows.length < limit };
+}
+
+/** The wallet that controls a token account. */
+export async function getTokenAccountOwner(address: string): Promise<string | null> {
+  try {
+    const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
+      address,
+      { encoding: 'jsonParsed', commitment: 'confirmed' },
+    ]);
+    const data = res.value?.data;
+    if (data == null || Array.isArray(data)) return null;
+    const owner = (data.parsed.info as { owner?: string }).owner;
+    return typeof owner === 'string' ? owner : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Raw amount a token account holds, or null. */
+export async function getAccountAmountRaw(address: string): Promise<bigint | null> {
+  try {
+    const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
+      address,
+      { encoding: 'jsonParsed', commitment: 'confirmed' },
+    ]);
+    const data = res.value?.data;
+    if (data == null || Array.isArray(data)) return null;
+    const amount = (data.parsed.info as { tokenAmount?: { amount?: string } }).tokenAmount?.amount;
+    return typeof amount === 'string' && /^[0-9]+$/.test(amount) ? BigInt(amount) : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface TxFacts {
+  feePayer: string | null;
+  blockTime: number | null;
+  /** Mints whose initializeMint instruction is in this transaction. */
+  createdMints: string[];
+  /** Wallets that sent SOL to the fee payer in this transaction. */
+  funders: string[];
+}
+
+type ParsedInstruction = { parsed?: { type?: string; info?: Record<string, unknown> } };
+
+/** What one transaction says: who paid, what it created, who funded it. */
+export async function getTransactionFacts(signature: string): Promise<TxFacts | null> {
+  try {
+    const res = await rpcProxyFirst<{
+      blockTime?: number | null;
+      transaction?: {
+        message?: { accountKeys?: { pubkey?: string; signer?: boolean }[]; instructions?: unknown[] };
+      };
+      meta?: { innerInstructions?: { instructions?: unknown[] }[] };
+    }>('getTransaction', [
+      signature,
+      { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
+    ]);
+    const message = res?.transaction?.message;
+    const keys = message?.accountKeys ?? [];
+    const feePayer = keys.find((k) => k?.signer)?.pubkey ?? keys[0]?.pubkey ?? null;
+    const flat: unknown[] = [...(message?.instructions ?? [])];
+    for (const inner of res?.meta?.innerInstructions ?? []) {
+      flat.push(...(inner?.instructions ?? []));
+    }
+    const createdMints: string[] = [];
+    const funders: string[] = [];
+    for (const ix of flat) {
+      const parsed = (ix as ParsedInstruction).parsed;
+      const info = parsed?.info;
+      if (parsed?.type == null || info == null) continue;
+      if (parsed.type === 'initializeMint' || parsed.type === 'initializeMint2') {
+        if (typeof info.mint === 'string') createdMints.push(info.mint);
+      } else if (parsed.type === 'transfer' && feePayer != null && info.destination === feePayer) {
+        if (typeof info.source === 'string') funders.push(info.source);
+      }
+    }
+    return { feePayer, blockTime: res?.blockTime ?? null, createdMints, funders };
+  } catch {
+    return null;
+  }
+}
+
+export interface WalletToken {
+  mint: string;
+  /** Whole tokens, from the account's own decimals. */
+  amount: number;
+}
+
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+
+/** Every token a wallet holds with a non-zero balance.
+ *  getTokenAccountsByOwner is not one of the methods the project's Worker
+ *  proxy allows, so this reads the public RPC directly. Null when no read
+ *  answered — the wallet check then says so instead of showing nothing. */
+export async function getWalletTokens(owner: string): Promise<WalletToken[] | null> {
+  const merged = new Map<string, number>();
+  let answered = false;
+  for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
+    try {
+      const res = await rpcCall<{ value?: unknown[] }>(
+        PUBLIC_RPC,
+        'getTokenAccountsByOwner',
+        [owner, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+        12_000,
+      );
+      answered = true;
+      for (const entry of res?.value ?? []) {
+        const info = (
+          entry as {
+            account?: {
+              data?: {
+                parsed?: {
+                  info?: { mint?: string; tokenAmount?: { amount?: string; decimals?: number } };
+                };
+              };
+            };
+          }
+        )?.account?.data?.parsed?.info;
+        const mint = info?.mint;
+        const raw = info?.tokenAmount?.amount;
+        const decimals = info?.tokenAmount?.decimals;
+        if (typeof mint !== 'string' || typeof raw !== 'string') continue;
+        if (typeof decimals !== 'number' || !/^[0-9]+$/.test(raw)) continue;
+        const amount = Number(raw) / 10 ** decimals;
+        if (amount > 0) merged.set(mint, (merged.get(mint) ?? 0) + amount);
+      }
+    } catch {
+      // Keep going: the other token program may still answer.
+    }
+  }
+  if (!answered) return null;
+  return [...merged.entries()].map(([mint, amount]) => ({ mint, amount }));
+}
+
+// ---------- DexScreener pair → token (pair links) ----------
 /** A DexScreener link points at a PAIR, not at a token. Ask DexScreener
  *  which token that pair trades, so pasting a pair link scans something
  *  real instead of failing with "not a token mint". Returns null for

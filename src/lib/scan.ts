@@ -64,6 +64,11 @@ export interface TokenScan {
   top1SharePct: number | null;
   holdersUnavailable: boolean;
   topHolders: HolderEntry[];
+  /** The ten largest holders behind the score, for the bundle check. */
+  top10Holders: HolderEntry[];
+  /** Mint and freeze authority wallets, while they are still active. */
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
   excluded: { pool: boolean; burn: boolean; exchange: boolean; poolChecked: boolean };
   token2022: { is2022: boolean; penalty: number; found: string[] } | null;
   sellable: boolean | null;
@@ -378,6 +383,7 @@ export async function scanToken(input: string): Promise<TokenScan> {
   let top10SharePct: number | null = null;
   let top1SharePct: number | null = null;
   let topHolders: HolderEntry[] = [];
+  let top10Holders: HolderEntry[] = [];
   let excludedMatched = new Set<string>();
   if (largest != null && supplyRaw > 0n) {
     excludedMatched = new Set(largest.filter((e) => exclude.has(e.address)).map((e) => e.address));
@@ -388,6 +394,10 @@ export async function scanToken(input: string): Promise<TokenScan> {
     top10SharePct = Number((top10Sum * 10000n) / supplyRaw) / 100;
     top1SharePct = Number((top1 * 10000n) / supplyRaw) / 100;
     topHolders = filtered.slice(0, 5).map((e) => ({
+      address: e.address,
+      sharePct: Number((e.amount * 10000n) / supplyRaw) / 100,
+    }));
+    top10Holders = filtered.slice(0, 10).map((e) => ({
       address: e.address,
       sharePct: Number((e.amount * 10000n) / supplyRaw) / 100,
     }));
@@ -488,6 +498,9 @@ export async function scanToken(input: string): Promise<TokenScan> {
     top1SharePct,
     holdersUnavailable,
     topHolders,
+    top10Holders,
+    mintAuthority: mintData.mintAuthority,
+    freezeAuthority: mintData.freezeAuthority,
     excluded: {
       pool: poolVault != null && excludedMatched.has(poolVault),
       burn: burnAta != null && excludedMatched.has(burnAta),
