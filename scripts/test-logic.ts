@@ -457,7 +457,12 @@ const rows = compareRows(factsA, factsB);
 const scoreRow = rows.find((r) => r.label === 'Score');
 const holdersRow = rows.find((r) => r.label === 'Top-10 holders');
 check('the higher score wins a comparison', scoreRow?.winner === 'a', JSON.stringify(scoreRow));
-check('the lower top-10 share wins', holdersRow?.winner === 'b', JSON.stringify(holdersRow));
+check(
+  'the lower top-10 share wins',
+  holdersRow?.winner === 'a' &&
+    compareRows(factsB, factsA).find((r) => r.label === 'Top-10 holders')?.winner === 'b',
+  JSON.stringify(holdersRow),
+);
 check(
   'both values are always shown',
   scoreRow?.a === '81/100' && scoreRow?.b === '0/100' && holdersRow?.a === '18.0%',
