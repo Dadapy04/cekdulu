@@ -75,7 +75,6 @@ but never sell, freeze your coins after you buy, or drain the money pool the
 moment you trade. The token score flags exactly those traps, and the sell test
 checks whether anyone can actually sell the token back.
 
-The same idea covers links: paste any link before you click it, and the app flags the tricks scammers use.
 And because scams spread through shares, one tap turns any result into a
 Shorts script, so the warning travels as fast as the hype.
 
