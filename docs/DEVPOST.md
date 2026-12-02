@@ -192,3 +192,4 @@ answer is in English.
 3. Fake airdrop link with its two findings.
 4. A generated Shorts script with the green "in range" badge.
 5. "How the score works" opened.
+6. The price chart opened on a token result (DexScreener embed).

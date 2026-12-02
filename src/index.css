@@ -1066,13 +1066,15 @@ ul.flags .flag-label.low {
 }
 
 
-/* ---------- "How the score works" disclosure ---------- */
+/* ---------- Disclosures: "How the score works" + "Price chart" ---------- */
 
-details.how {
+details.how,
+details.chart {
   padding: 0;
 }
 
-details.how summary {
+details.how summary,
+details.chart summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1085,11 +1087,13 @@ details.how summary {
   -webkit-tap-highlight-color: transparent;
 }
 
-details.how summary::-webkit-details-marker {
+details.how summary::-webkit-details-marker,
+details.chart summary::-webkit-details-marker {
   display: none;
 }
 
-details.how summary::after {
+details.how summary::after,
+details.chart summary::after {
   content: '+';
   color: var(--muted);
   font-size: 20px;
@@ -1097,11 +1101,13 @@ details.how summary::after {
   line-height: 1;
 }
 
-details.how[open] summary::after {
+details.how[open] summary::after,
+details.chart[open] summary::after {
   content: '−';
 }
 
-details.how summary:focus-visible {
+details.how summary:focus-visible,
+details.chart summary:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.82);
   outline-offset: -2px;
   border-radius: var(--radius);
@@ -1109,4 +1115,17 @@ details.how summary:focus-visible {
 
 details.how .how-body {
   padding: 0 16px 16px;
+}
+
+details.chart .chart-body {
+  padding: 0 12px 12px;
+}
+
+details.chart .chart-body iframe {
+  display: block;
+  width: 100%;
+  height: 380px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }

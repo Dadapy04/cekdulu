@@ -15,6 +15,7 @@ import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 import { splitHolderShares } from '../src/lib/holdersplit';
+import { chartEmbedUrl } from '../src/lib/chart';
 
 let failures = 0;
 
@@ -325,6 +326,17 @@ check(
   pairThenMint[0] === PYUSD_MINT && pairThenMint[1] === BONK_MINT,
   pairThenMint.join(),
 );
+
+// ---------- Price chart embed ----------
+
+const chart = chartEmbedUrl(BONK_MINT);
+check(
+  'the chart embed points at the mint',
+  chart != null && chart.startsWith(`https://dexscreener.com/solana/${BONK_MINT}?`) && chart.includes('embed=1'),
+  String(chart),
+);
+check('a non-address never becomes a chart URL', chartEmbedUrl('../../evil') === null);
+check('an empty mint never becomes a chart URL', chartEmbedUrl('   ') === null);
 
 // ---------- Holder distribution ----------
 

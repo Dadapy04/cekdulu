@@ -4,6 +4,7 @@ import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
+import { chartEmbedUrl } from '../lib/chart';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
 import HolderBar from './HolderBar';
@@ -94,6 +95,9 @@ export default function TokenTab({
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
+  // The chart iframe is only mounted once the section is opened: it is a
+  // third-party embed, so a scan never loads it behind the user's back.
+  const [chartOpen, setChartOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
@@ -126,6 +130,7 @@ export default function TokenTab({
     setExplanation(null);
     setCopied(false);
     setLinkCopied(false);
+    setChartOpen(false);
     try {
       const result = await scanToken(v);
       if (runId.current !== id) return;
@@ -193,6 +198,8 @@ export default function TokenTab({
           scan.topHolders.reduce((sum, holder) => sum + holder.sharePct, 0),
         )
       : null;
+
+  const chartUrl = scan != null && scan.dexId != null ? chartEmbedUrl(scan.mint) : null;
 
   return (
     <div>
@@ -458,6 +465,31 @@ export default function TokenTab({
             Make Content →
           </button>
         </div>
+      )}
+
+      {scan != null && chartUrl != null && (
+        <details
+          className="card chart"
+          open={chartOpen}
+          onToggle={(e) => setChartOpen(e.currentTarget.open)}
+        >
+          <summary>Price chart</summary>
+          <div className="chart-body">
+            {chartOpen ? (
+              <iframe
+                title={`${scan.symbol} price chart on DexScreener`}
+                src={chartUrl}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <p className="hint" style={{ marginBottom: 0 }}>
+                Open to load the live DexScreener chart for this pair. It is a
+                third-party embed from dexscreener.com.
+              </p>
+            )}
+          </div>
+        </details>
       )}
 
       <details className="card how">
