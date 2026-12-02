@@ -73,7 +73,12 @@ domains, the "@" trick, shorteners, suspicious endings, and display text that
 points somewhere else. Second, the trade itself: a scam token can let you buy
 but never sell, freeze your coins after you buy, or drain the money pool the
 moment you trade. The token score flags exactly those traps, and the sell test
-checks whether anyone can actually sell the token back.
+proves whether the token can actually be sold: the app asks Jupiter for a small
+buy quote, then for the sell quote of exactly the tokens that buy would return,
+and reports both numbers and what the round trip costs. No trade is ever signed
+or sent. When no sell quote comes back the result says "sellability unknown",
+never "sellable" — and a round trip that loses most of its value is called out
+as extreme slippage or a hidden transfer tax.
 
 And because scams spread through shares, one tap turns any result into a
 Shorts script, so the warning travels as fast as the hype.
