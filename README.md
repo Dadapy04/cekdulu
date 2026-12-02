@@ -25,6 +25,11 @@ Both check tabs remember the last six checks of their own kind in
 the check live, never a cached score. Results also carry a "Copy summary"
 button so a finding can be pasted into a post or a DM as plain text.
 
+A token result can also be **watched**: up to ten tokens stay in
+`localStorage`, each with the score that was seen when it was watched. Tapping
+a watched chip re-runs the check live, and if the score fell the result says
+"score dropped 81 → 60" instead of quietly changing.
+
 ### Share links
 
 Every result has a "Copy share link". The link carries only the input, so

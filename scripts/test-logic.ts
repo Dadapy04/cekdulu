@@ -16,6 +16,7 @@ import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
+import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 
 let failures = 0;
 
@@ -368,6 +369,39 @@ check(
   splitHolderShares(120, 130, 140).top1 === 100,
   JSON.stringify(splitHolderShares(120, 130, 140)),
 );
+
+// ---------- Watchlist ----------
+
+function watched(mint: string, score = 50): WatchedItem {
+  return {
+    mint,
+    symbol: 'BONK',
+    name: 'Bonk',
+    verdict: 'Caution',
+    score,
+    at: new Date(0).toISOString(),
+  };
+}
+
+let watchList: WatchedItem[] = [];
+for (let i = 0; i < 12; i += 1) watchList = mergeWatch(watchList, watched(`mint-${i}`));
+check(
+  'the watchlist keeps at most 10 tokens',
+  watchList.length === 10 && watchList[0]?.mint === 'mint-11',
+  `${watchList.length} ${watchList[0]?.mint}`,
+);
+const rewatching = mergeWatch(watchList, watched('mint-5', 70));
+check(
+  'watching a token again moves it to the front with the new score',
+  rewatching[0]?.mint === 'mint-5' &&
+    rewatching[0]?.score === 70 &&
+    rewatching.length === 10 &&
+    rewatching.filter((w) => w.mint === 'mint-5').length === 1,
+  JSON.stringify(rewatching.map((w) => w.mint)),
+);
+check('scoreDrop counts a fall', scoreDrop(81, 60) === 21, String(scoreDrop(81, 60)));
+check('scoreDrop is never negative', scoreDrop(60, 81) === 0, String(scoreDrop(60, 81)));
+check('scoreDrop ignores nonsense', scoreDrop(Number.NaN, 60) === 0);
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

@@ -6,6 +6,13 @@ import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { chartEmbedUrl } from '../lib/chart';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
+import {
+  addToWatch,
+  loadWatch,
+  removeFromWatch,
+  scoreDrop,
+  type WatchedItem,
+} from '../lib/watchlist';
 import ScoreRing from './ScoreRing';
 import HolderBar from './HolderBar';
 
@@ -101,6 +108,7 @@ export default function TokenTab({
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
+  const [watched, setWatched] = useState<WatchedItem[]>(() => loadWatch());
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
   const runId = useRef(0);
@@ -189,6 +197,25 @@ export default function TokenTab({
     }
   }
 
+  /** Save or forget the scanned token. The entry keeps the score seen now,
+   *  so the next check can honestly say whether it fell. */
+  function toggleWatch() {
+    if (scan == null) return;
+    const exists = watched.some((w) => w.mint === scan.mint);
+    setWatched(
+      exists
+        ? removeFromWatch(scan.mint)
+        : addToWatch({
+            mint: scan.mint,
+            symbol: scan.symbol,
+            name: scan.name,
+            verdict: scan.verdict,
+            score: scan.score,
+            at: new Date().toISOString(),
+          }),
+    );
+  }
+
   // The top-5 share is the sum of the same five holders the table lists,
   // so the distribution bar and the "Top 5 holders" list always agree.
   const top5SharePct =
@@ -200,6 +227,10 @@ export default function TokenTab({
       : null;
 
   const chartUrl = scan != null && scan.dexId != null ? chartEmbedUrl(scan.mint) : null;
+  // When this token is watched, compare the score seen now with the saved one.
+  const savedScore =
+    scan != null ? (watched.find((w) => w.mint === scan.mint)?.score ?? null) : null;
+  const drop = scan != null && savedScore != null ? scoreDrop(savedScore, scan.score) : 0;
 
   return (
     <div>
@@ -251,6 +282,34 @@ export default function TokenTab({
           <p className="loading" role="status">
             Fetching on-chain data… (mint, holders, liquidity, market)
           </p>
+        )}
+
+        {watched.length > 0 && (
+          <div className="recents">
+            <div className="recents-head">
+              <span>Watched</span>
+              <span>
+                {watched.length}/10
+              </span>
+            </div>
+            <div className="chips">
+              {watched.map((w) => (
+                <button
+                  key={w.mint}
+                  type="button"
+                  className="chip chip-btn"
+                  disabled={loading}
+                  onClick={() => void run(w.mint)}
+                  title={`Check ${w.symbol} again — saved score ${w.score}`}
+                >
+                  <span className={`dot ${verdictClass(w.verdict as Verdict)}`} aria-hidden="true" />
+                  <span className="chip-label">
+                    {w.symbol} · saved {w.score}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {recents.length > 0 && (
@@ -306,6 +365,11 @@ export default function TokenTab({
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
                 <span className="badge neutral">Capped at 79 — holders unverified</span>
+              )}
+              {drop > 0 && (
+                <span className="badge risk">
+                  Score dropped {savedScore} → {scan.score}
+                </span>
               )}
             </div>
           </div>
@@ -461,6 +525,9 @@ export default function TokenTab({
               {linkCopied ? 'Link copied' : 'Copy share link'}
             </button>
           </div>
+          <button className="btn secondary" onClick={toggleWatch}>
+            {savedScore != null ? 'Stop watching this token' : 'Watch this token'}
+          </button>
           <button className="btn" onClick={onMakeContent}>
             Make Content →
           </button>
