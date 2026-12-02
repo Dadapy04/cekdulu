@@ -1,5 +1,6 @@
 import { fmtPct } from '../lib/format';
 import { signalLabel, type BundleReport } from '../lib/bundle';
+import { statusLabel, type CreatorReport, type TokenStatus } from '../lib/creator';
 import type { DeepCheck } from '../lib/deep';
 
 function short(address: string): string {
@@ -66,12 +67,55 @@ function BundleBody({ bundle }: { bundle: BundleReport }) {
   );
 }
 
+function creatorTone(status: TokenStatus): string {
+  if (status === 'alive') return 'safe';
+  if (status === 'rugged') return 'risk';
+  return 'neutral';
+}
+
+function CreatorBody({ creator }: { creator: CreatorReport }) {
+  if (creator.creator == null) {
+    return <p className="fetch-note">{creator.note ?? 'The creator could not be identified.'}</p>;
+  }
+  return (
+    <>
+      <div className="holder-row">
+        <span className="mono">{short(creator.creator)}</span>
+        <span>{creator.source === 'mint-authority' ? 'mint authority' : 'first minter'}</span>
+      </div>
+      {creator.tokens.length === 0 ? (
+        <p className="fetch-note">
+          {creator.note ??
+            `No other token mint was created in the ${creator.txScanned} most recent transactions read for this wallet.`}
+        </p>
+      ) : (
+        creator.tokens.map((token) => (
+          <div key={token.mint}>
+            <div className="holder-row">
+              <span className="mono">{short(token.mint)}</span>
+              <span className={`badge ${creatorTone(token.status)}`}>
+                {statusLabel(token.status)}
+              </span>
+            </div>
+            <p className="hint" style={{ margin: '0 0 6px' }}>
+              {token.evidence}
+            </p>
+          </div>
+        ))
+      )}
+      {creator.tokens.length > 0 && creator.note != null && (
+        <p className="fetch-note">{creator.note}</p>
+      )}
+    </>
+  );
+}
+
 /** The deeper checks, on screen. Nothing here is part of the score. */
 export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; busy: boolean }) {
   if (busy) {
     return (
       <p className="loading" role="status">
-        Running the deeper checks… (holder groups)
+        Running the deeper checks… (holder groups, creator)
       </p>
     );
   }
@@ -86,6 +130,19 @@ export default function DeepChecks({ deep, busy }: { deep: DeepCheck | null; bus
       ) : (
         <BundleBody bundle={deep.bundle} />
       )}
+
+      <h3>Creator</h3>
+      {deep.creator == null ? (
+        <p className="fetch-note">The creator&apos;s history could not be read in this check.</p>
+      ) : (
+        <CreatorBody creator={deep.creator} />
+      )}
+
+      {deep.notes.map((note) => (
+        <p className="fetch-note" key={note}>
+          {note}
+        </p>
+      ))}
     </>
   );
 }

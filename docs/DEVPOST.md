@@ -131,6 +131,13 @@ tell anyone what to buy. It tells them what to check first.
   is flagged, in the same bands the holder score uses. Grouping is information
   only — it never changes the score. The creator is named when it still holds
   supply.
+- **The creator's record.** When the mint authority is still active that wallet
+  is the creator; otherwise the wallet that paid for the transaction that
+  created the mint, and only when that transaction really contains the mint's
+  own initializeMint. The creator's recent mints are listed with each token's
+  own status — alive, dead or rugged — read from its liquidity and 24h change.
+  A token whose market did not answer is "unknown", never "dead", and the app
+  says so when the creator cannot be identified at all.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 

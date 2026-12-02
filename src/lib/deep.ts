@@ -6,13 +6,29 @@
 // is bounded — a page of signatures, the first few wallets — so a check never
 // turns into hundreds of requests.
 
-import { getOldestActivity, getTokenAccountOwner, getTransactionFacts } from './proxy';
+import {
+  fetchDexPair,
+  getOldestActivity,
+  getSignatures,
+  getTokenAccountOwner,
+  getTransactionFacts,
+} from './proxy';
 import { clusterHolders, type BundleReport, type HolderFact } from './bundle';
+import {
+  classifyTokenStatus,
+  statusEvidence,
+  summariseCreator,
+  type CreatorReport,
+  type CreatorToken,
+  type MarketFacts,
+} from './creator';
 import type { TokenScan } from './scan';
 
 export interface DeepCheck {
   /** The top ten holders, grouped where they look like one buyer. */
   bundle: BundleReport | null;
+  /** Who made this token, and what their other tokens look like now. */
+  creator: CreatorReport | null;
   /** What could not be done, in plain words. */
   notes: string[];
 }
@@ -79,6 +95,114 @@ function buildBundleNotes(facts: HolderFact[], report: BundleReport): string[] {
   return notes;
 }
 
+// ---------- Creator history ----------
+
+/** Signatures read to find the mint's creation transaction. */
+const CREATOR_TX_LIMIT = 40;
+/** The creator's recent transactions that get opened. */
+const CREATOR_TX_READ = 8;
+/** How many of the creator's other tokens are checked and listed. */
+const OTHER_TOKEN_LIMIT = 5;
+
+interface CreatorLookup {
+  creator: string | null;
+  source: CreatorReport['source'];
+  note: string | null;
+}
+
+async function findCreator(scan: TokenScan): Promise<CreatorLookup> {
+  // An active mint authority is the creator by definition: that wallet can
+  // still print supply.
+  if (scan.mintAuthority != null) {
+    return { creator: scan.mintAuthority, source: 'mint-authority', note: null };
+  }
+  const oldest = await getOldestActivity(scan.mint, CREATOR_TX_LIMIT);
+  if (oldest == null) {
+    return {
+      creator: null,
+      source: null,
+      note: 'The mint history could not be read, so the creator is unknown.',
+    };
+  }
+  if (!oldest.complete) {
+    return {
+      creator: null,
+      source: null,
+      note: 'This token has too many transactions to reach its first one, so the creator could not be identified.',
+    };
+  }
+  const tx = await getTransactionFacts(oldest.signature);
+  if (tx == null) {
+    return {
+      creator: null,
+      source: null,
+      note: 'The transaction that created this mint could not be read, so the creator is unknown.',
+    };
+  }
+  if (!tx.createdMints.includes(scan.mint) || tx.feePayer == null) {
+    return {
+      creator: null,
+      source: null,
+      note: 'The first transaction that touches this mint does not create it, so the creator could not be identified.',
+    };
+  }
+  return { creator: tx.feePayer, source: 'first-minter', note: null };
+}
+
+async function marketStatus(mint: string): Promise<CreatorToken> {
+  try {
+    // fetchDexPair throws when DexScreener does not answer, and returns null
+    // when it answers that there is no market. The two are not the same.
+    const pair = await fetchDexPair(mint);
+    const market: MarketFacts =
+      pair == null
+        ? { hasPair: false, liquidityUsd: null, volume24hUsd: null, change24hPct: null }
+        : {
+            hasPair: true,
+            liquidityUsd: pair.liquidityUsd,
+            volume24hUsd: pair.volume24hUsd,
+            change24hPct: pair.priceChange24hPct,
+          };
+    return {
+      mint,
+      status: classifyTokenStatus(market),
+      evidence: statusEvidence(market),
+      liquidityUsd: market.liquidityUsd,
+      change24hPct: market.change24hPct,
+    };
+  } catch {
+    return {
+      mint,
+      status: 'unknown',
+      evidence: 'the market data did not answer',
+      liquidityUsd: null,
+      change24hPct: null,
+    };
+  }
+}
+
+async function creatorHistory(scan: TokenScan): Promise<CreatorReport> {
+  const found = await findCreator(scan);
+  if (found.creator == null) return summariseCreator(null, null, [], 0, found.note);
+
+  const signatures = await getSignatures(found.creator, CREATOR_TX_LIMIT);
+  if (signatures == null) {
+    return summariseCreator(found.creator, found.source, [], 0, "The creator's transactions could not be read.");
+  }
+
+  const opened = await Promise.all(
+    signatures.slice(0, CREATOR_TX_READ).map((s) => getTransactionFacts(s.signature)),
+  );
+  const mints: string[] = [];
+  for (const tx of opened) {
+    for (const mint of tx?.createdMints ?? []) {
+      if (mint !== scan.mint && !mints.includes(mint)) mints.push(mint);
+    }
+  }
+  const tokens = await Promise.all(mints.slice(0, OTHER_TOKEN_LIMIT).map(marketStatus));
+  return summariseCreator(found.creator, found.source, tokens, opened.length);
+}
+
 /** Everything the deeper pass found. Runs after the score, on its own. */
 export async function deepenToken(scan: TokenScan): Promise<DeepCheck> {
   const notes: string[] = [];
@@ -86,5 +210,9 @@ export async function deepenToken(scan: TokenScan): Promise<DeepCheck> {
     notes.push('The holder groups could not be built in this check.');
     return null;
   });
-  return { bundle, notes };
+  const creator = await creatorHistory(scan).catch(() => {
+    notes.push("The creator's history could not be read in this check.");
+    return null;
+  });
+  return { bundle, creator, notes };
 }

@@ -23,6 +23,7 @@ import {
   sellStatusLabel,
 } from '../src/lib/sellquote';
 import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/bundle';
+import { classifyTokenStatus, statusEvidence, statusLabel, summariseCreator } from '../src/lib/creator';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -659,6 +660,107 @@ check(
     concentrationBand(40) === 'very heavy' &&
     concentrationBand(50) === 'dominant' &&
     concentrationBand(70) === 'almost everything',
+);
+
+// ---------- Creator history ----------
+
+const noMarket = {
+  hasPair: false,
+  liquidityUsd: null,
+  volume24hUsd: null,
+  change24hPct: null,
+};
+check('no market at all means a dead token', classifyTokenStatus(noMarket) === 'dead');
+check(
+  'liquidity plus trading means alive',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: 50_000,
+    volume24hUsd: 5_000,
+    change24hPct: -3,
+  }) === 'alive',
+);
+check(
+  'a pool that no longer trades is dead',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: 400,
+    volume24hUsd: 0,
+    change24hPct: -5,
+  }) === 'dead',
+);
+check(
+  'a 95% fall with the liquidity gone is a rug',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: 3_000,
+    volume24hUsd: 200,
+    change24hPct: -95,
+  }) === 'rugged',
+);
+check(
+  'a 95% fall with liquidity still there is not called a rug',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: 50_000,
+    volume24hUsd: 9_000,
+    change24hPct: -95,
+  }) === 'alive',
+);
+check(
+  'a bonding-curve market is judged by its trading',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: null,
+    volume24hUsd: 500,
+    change24hPct: null,
+  }) === 'alive',
+);
+check(
+  'an unmeasurable market is unknown, never dead',
+  classifyTokenStatus({
+    hasPair: true,
+    liquidityUsd: null,
+    volume24hUsd: 0,
+    change24hPct: null,
+  }) === 'unknown',
+);
+check('status labels stay plain words', statusLabel('rugged') === 'rugged' && statusLabel('unknown') === 'unknown');
+check('no market has its own evidence line', statusEvidence(noMarket) === 'no market found on DexScreener');
+check(
+  'the evidence names the liquidity and the change',
+  statusEvidence({
+    hasPair: true,
+    liquidityUsd: 12_500,
+    volume24hUsd: 1,
+    change24hPct: -4.2,
+  }) === 'liquidity $12.5K, -4.2% in 24h',
+  statusEvidence({
+    hasPair: true,
+    liquidityUsd: 12_500,
+    volume24hUsd: 1,
+    change24hPct: -4.2,
+  }),
+);
+
+const foundCreator = summariseCreator('DEV', 'first-minter', [], 8);
+check(
+  'the creator is reported with its source',
+  foundCreator.creator === 'DEV' &&
+    foundCreator.source === 'first-minter' &&
+    foundCreator.txScanned === 8,
+  JSON.stringify(foundCreator),
+);
+check('a found creator with nothing else to add has no complaint', foundCreator.note === null);
+check(
+  'a creator that could not be identified always says so',
+  /no creator/i.test(summariseCreator(null, null, [], 0).note ?? ''),
+  String(summariseCreator(null, null, [], 0).note),
+);
+check(
+  'a specific reason is kept instead of the generic one',
+  summariseCreator(null, null, [], 0, 'This token has too many transactions.').note ===
+    'This token has too many transactions.',
 );
 
 // ---------- Recent-check store (no storage available under Node) ----------
