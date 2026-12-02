@@ -150,6 +150,13 @@ tell anyone what to buy. It tells them what to check first.
   is worth when prices are known, a plain average otherwise. A holding that
   could not be scored is counted as unscored, never as safe. Tapping any
   holding runs the full token check on it.
+- **Every AI sentence is audited.** The explanation is written from a data
+  block of the exact figures the check produced — score, top-10 share, the
+  largest holder, LP lock, mint and freeze state, the sell test — and every
+  number in the answer is checked against that block before it is shown. A
+  figure the evidence does not contain means the draft is thrown away and the
+  built-in template, which quotes the same numbers, is used instead. A figure
+  the check could not get is written as "not available", never invented.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
 

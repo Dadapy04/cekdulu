@@ -31,6 +31,15 @@ import {
   verdictForScore,
   type ScoredHolding,
 } from '../src/lib/walletscan';
+import { templateExplainToken } from '../src/lib/ai';
+import {
+  auditCitations,
+  buildTokenEvidence,
+  evidenceBlock,
+  numbersIn,
+  tokenPrompt,
+  type EvidenceLine,
+} from '../src/lib/evidence';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
@@ -935,6 +944,104 @@ check(
   JSON.stringify(mixed.counts),
 );
 check('the wallet verdict follows its own score', mixed.verdict === verdictForScore(mixed.score ?? 0));
+
+// ---------- Evidence-cited explanations ----------
+
+const evidence: EvidenceLine[] = [
+  { label: 'Score', text: '79 out of 100, verdict Caution' },
+  { label: 'Top-10 holders', text: '34.2% of supply' },
+  { label: 'LP locked', text: '45%' },
+  { label: 'Pool liquidity', text: '$2.50M' },
+  { label: 'Mint authority', text: 'still active' },
+];
+
+check(
+  'numbersIn drops thousands separators',
+  numbersIn('$1,234.50').join() === '1234.5',
+  numbersIn('$1,234.50').join(),
+);
+check(
+  'a quoted figure is accepted',
+  auditCitations('The top 10 wallets hold 34.2% of supply and the score is 79.', evidence).ok,
+);
+check(
+  'an invented figure is caught',
+  !auditCitations('The top 10 wallets hold 51% of supply.', evidence).ok,
+);
+check(
+  'the invented figure is named',
+  auditCitations('It holds 51% of supply.', evidence).unsupported.join() === '51',
+  auditCitations('It holds 51% of supply.', evidence).unsupported.join(),
+);
+check('rounding is tolerated', auditCitations('34.20% of supply', evidence).ok);
+check(
+  'the same figure in another unit is accepted',
+  auditCitations('Pool liquidity is $2.5M, or $2,500,000.', evidence).ok,
+  auditCitations('Pool liquidity is $2.5M, or $2,500,000.', evidence).unsupported.join(),
+);
+check('"not available" costs no number', auditCitations('Holder data is not available.', evidence).ok);
+check(
+  'the evidence block quotes what it says',
+  evidenceBlock(evidence).includes('Top-10 holders: 34.2% of supply'),
+  evidenceBlock(evidence),
+);
+check(
+  'the prompt carries the data and the rule',
+  tokenPrompt(evidence).includes('DATA:') && tokenPrompt(evidence).includes('Never invent'),
+);
+
+const evidenceScan = {
+  name: 'Bonk',
+  symbol: 'BONK',
+  score: 79,
+  verdict: 'Caution',
+  parts: { mint: 20, freeze: 20, holders: 18, liquidity: 21 },
+  holdersUnavailable: false,
+  top10SharePct: 34.2,
+  top1SharePct: 9.5,
+  capped: false,
+  liquidityUsd: 2_500_000,
+  volume24hUsd: 120_000,
+  pairAgeDays: 400.5,
+  reasons: [],
+  rugcheck: { score: null, riskNames: [], lockerPct: 45 },
+  sell: {
+    status: 'ok',
+    testUsd: 1,
+    buyTokens: 1000,
+    sellUsd: 0.99,
+    buyImpactPct: 0.01,
+    sellImpactPct: 0.01,
+    roundTripLossPct: 1,
+    warning: null,
+    note: null,
+  },
+  token2022: { is2022: false, penalty: 0, found: [] },
+} as unknown as TokenScan;
+
+const builtEvidence = buildTokenEvidence(evidenceScan);
+const fact = (label: string): string =>
+  builtEvidence.find((line) => line.label === label)?.text ?? '';
+check('the evidence quotes the exact holder share', fact('Top-10 holders') === '34.2% of supply', fact('Top-10 holders'));
+check('the evidence quotes the LP lock as it stands', fact('LP locked') === '45%', fact('LP locked'));
+check(
+  'a figure the check did not get says not available',
+  buildTokenEvidence({
+    ...evidenceScan,
+    rugcheck: null,
+    top10SharePct: null,
+    holdersUnavailable: true,
+  } as unknown as TokenScan).find((line) => line.label === 'LP locked')?.text === 'not available',
+);
+check(
+  'the template only quotes figures the evidence supports',
+  auditCitations(templateExplainToken(evidenceScan), builtEvidence).ok,
+  auditCitations(templateExplainToken(evidenceScan), builtEvidence).unsupported.join(),
+);
+check(
+  'an unsupported figure would have been caught in that template',
+  !auditCitations('... and 97% of supply is locked.', builtEvidence).ok,
+);
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

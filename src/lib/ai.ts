@@ -10,13 +10,27 @@
 
 import type { TokenScan } from './scan';
 import type { LinkCheck } from './linkcheck';
+import {
+  auditCitations,
+  buildTokenEvidence,
+  tokenPrompt,
+  type EvidenceLine,
+} from './evidence';
 
 export interface AIExplanation {
   text: string;
   source: 'ai' | 'template';
+  /** Set when an AI draft was replaced, so the reader knows why. */
+  note?: string;
 }
 
-const AI_URL = import.meta.env.VITE_AI_PROXY_URL as string | undefined;
+/** Read lazily: `import.meta.env` does not exist when the offline self-test
+ *  imports this module under Node. */
+function aiUrl(): string | null {
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const configured = (env?.VITE_AI_PROXY_URL ?? '').trim();
+  return configured === '' ? null : configured;
+}
 
 interface ProxyReply {
   text?: string;
@@ -28,11 +42,12 @@ interface ProxyReply {
 /** Try the AI proxy once (15s timeout). Returns null on any failure
  *  so the caller can fall back to the template. */
 export async function explainWithAI(prompt: string): Promise<string | null> {
-  if (AI_URL == null || AI_URL.trim() === '') return null;
+  const url = aiUrl();
+  if (url == null) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15_000);
   try {
-    const res = await fetch(AI_URL, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt }),
@@ -60,20 +75,28 @@ function verdictLine(score: number, verdict: string): string {
   return `Score ${score}/100 — verdict High Risk. The danger signals are strong — do not rush in.`;
 }
 
-/** Honest template explanation for a token scan. */
+/** Honest template explanation for a token scan. It quotes the same evidence
+ *  the AI is given, and says "not available" wherever a figure is missing. */
 export function templateExplainToken(scan: TokenScan): string {
   const lines: string[] = [];
   lines.push(
     `${scan.name} (${scan.symbol}) — ${verdictLine(scan.score, scan.verdict)}`,
   );
+  const facts: EvidenceLine[] = buildTokenEvidence(scan);
+  const find = (label: string): string =>
+    facts.find((line) => line.label === label)?.text ?? 'not available';
   lines.push(
-    `The breakdown: mint authority ${scan.mintAuthorityRevoked ? 'revoked (+20)' : 'still active (0)'}; ` +
-      `freeze authority ${scan.freezeAuthorityRevoked ? 'revoked (+20)' : 'still active (0)'}; ` +
-      `holder concentration ${scan.parts.holders}/30; liquidity & market ${scan.parts.liquidity}/30.`,
+    `The figures it used: mint authority ${find('Mint authority')}, freeze authority ${find('Freeze authority')}, ` +
+      `top-10 holders ${find('Top-10 holders')}, largest holder ${find('Largest holder')}, ` +
+      `LP locked ${find('LP locked')}, pool liquidity ${find('Pool liquidity')}.`,
+  );
+  lines.push(
+    `Holder score ${find('Holder score')}; liquidity and market ${find('Liquidity and market score')}. ` +
+      `Sell test: ${find('Sell test')}.`,
   );
   if (scan.holdersUnavailable) {
     lines.push(
-      'Note: holder data could not be read during this check, so the score is capped at 79. Check again in a moment for the complete picture.',
+      'Holder data could not be read during this check, so the score is capped at 79. Check again in a moment for the complete picture.',
     );
   }
   if (scan.reasons.length > 0) {
@@ -110,14 +133,23 @@ export function templateExplainLink(check: LinkCheck): string {
   return lines.join('\n\n');
 }
 
-/** Explain a token scan: AI when available, template otherwise. */
+/** Explain a token scan: AI when available and evidence-backed, template
+ *  otherwise. An AI draft that quotes a figure the check did not produce is
+ *  thrown away rather than shown. */
 export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
-  const prompt =
-    `Answer in English only. Explain this Solana token check in simple English anyone can follow, ` +
-    `in at most 5 short sentences. Token ${scan.name} (${scan.symbol}), score ${scan.score}/100, ` +
-    `verdict ${scan.verdict}. Reasons: ${scan.reasons.join(' ')}`;
-  const ai = await explainWithAI(prompt);
-  if (ai != null) return { text: ai, source: 'ai' };
+  const evidence = buildTokenEvidence(scan);
+  const ai = await explainWithAI(tokenPrompt(evidence));
+  if (ai != null) {
+    const audit = auditCitations(ai, evidence);
+    if (audit.ok) return { text: ai, source: 'ai' };
+    return {
+      text: templateExplainToken(scan),
+      source: 'template',
+      note: `The AI draft quoted ${
+        audit.unsupported.length === 1 ? 'a figure' : 'figures'
+      } that are not in this check (${audit.unsupported.slice(0, 3).join(', ')}), so this explanation was written from the check data instead.`,
+    };
+  }
   return { text: templateExplainToken(scan), source: 'template' };
 }
 
