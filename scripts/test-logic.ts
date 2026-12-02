@@ -14,6 +14,7 @@ import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
+import { splitHolderShares } from '../src/lib/holdersplit';
 
 let failures = 0;
 
@@ -323,6 +324,37 @@ check(
   'both addresses of a link are offered, in order',
   pairThenMint[0] === PYUSD_MINT && pairThenMint[1] === BONK_MINT,
   pairThenMint.join(),
+);
+
+// ---------- Holder distribution ----------
+
+const split = splitHolderShares(12.3, 32.4, 40.4);
+check(
+  'distribution slices add up to 100',
+  Math.abs(split.top1 + split.next4 + split.next5 + split.rest - 100) < 0.001,
+  JSON.stringify(split),
+);
+check(
+  'distribution splits the top-10 share correctly',
+  split.top1 === 12.3 && split.next4 === 20.1 && split.next5 === 8 && split.rest === 59.6,
+  JSON.stringify(split),
+);
+const squeezed = splitHolderShares(30, 10, 40);
+check(
+  'bad holder data never makes a negative slice',
+  squeezed.top1 === 30 && squeezed.next4 === 0 && squeezed.rest === 60,
+  JSON.stringify(squeezed),
+);
+const unknown = splitHolderShares(null, null, null);
+check(
+  'unknown holders produce an empty top-10',
+  unknown.top1 === 0 && unknown.next5 === 0 && unknown.rest === 100,
+  JSON.stringify(unknown),
+);
+check(
+  'shares above 100 are clamped',
+  splitHolderShares(120, 130, 140).top1 === 100,
+  JSON.stringify(splitHolderShares(120, 130, 140)),
 );
 
 // ---------- Recent-check store (no storage available under Node) ----------

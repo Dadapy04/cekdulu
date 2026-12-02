@@ -6,6 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
+import HolderBar from './HolderBar';
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
@@ -56,10 +57,15 @@ function friendlyError(err: unknown): string {
 }
 
 function PartBar({ label, pts, max }: { label: string; pts: number; max: number }) {
-  const ratio = max > 0 ? pts / max : 0;
+  const ratio = max > 0 ? Math.min(1, pts / max) : 0;
   const cls = ratio >= 1 ? 'good' : ratio >= 0.4 ? 'warn' : 'bad';
   return (
-    <div className="bar-row">
+    <div
+      className="bar-row"
+      role="img"
+      aria-label={`${label}: ${pts} of ${max} points`}
+      title={`${label}: ${pts}/${max}`}
+    >
       <span>{label}</span>
       <div className="bar-track">
         <div className={`bar-fill ${cls}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
@@ -178,6 +184,16 @@ export default function TokenTab({
     }
   }
 
+  // The top-5 share is the sum of the same five holders the table lists,
+  // so the distribution bar and the "Top 5 holders" list always agree.
+  const top5SharePct =
+    scan != null && scan.topHolders.length > 0
+      ? Math.min(
+          100,
+          scan.topHolders.reduce((sum, holder) => sum + holder.sharePct, 0),
+        )
+      : null;
+
   return (
     <div>
       <div className="card">
@@ -288,10 +304,23 @@ export default function TokenTab({
           </div>
 
           <h3>Score breakdown</h3>
-          <PartBar label="Mint authority" pts={scan.parts.mint} max={20} />
-          <PartBar label="Freeze authority" pts={scan.parts.freeze} max={20} />
-          <PartBar label="Holder concentration" pts={scan.parts.holders} max={30} />
-          <PartBar label="Liquidity & market" pts={scan.parts.liquidity} max={30} />
+          <div className="breakdown">
+            <PartBar label="Mint authority" pts={scan.parts.mint} max={20} />
+            <PartBar label="Freeze authority" pts={scan.parts.freeze} max={20} />
+            <PartBar label="Holder concentration" pts={scan.parts.holders} max={30} />
+            <PartBar label="Liquidity & market" pts={scan.parts.liquidity} max={30} />
+          </div>
+
+          {scan.top10SharePct != null && (
+            <>
+              <h3>Holder distribution</h3>
+              <HolderBar
+                top1={scan.top1SharePct}
+                top5={top5SharePct}
+                top10={scan.top10SharePct}
+              />
+            </>
+          )}
 
           <div className="stat-grid">
             <div className="stat">
@@ -432,8 +461,7 @@ export default function TokenTab({
       )}
 
       <details className="card how">
-        <summary>How the score works</summary>
-        <div className="how-body">
+        <summary>How the score works</summary>        <div className="how-body">
           <p className="hint">
             100 points, computed in your browser from live on-chain data. No fake scores:
             if a fetch fails you see an error, never an invented number.

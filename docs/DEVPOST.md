@@ -188,7 +188,7 @@ answer is in English.
 ## Screenshots to capture
 
 1. PYUSD result, score 0, with the red band.
-2. BONK result with the breakdown bars.
+2. BONK result with the breakdown bars and the holder distribution bar.
 3. Fake airdrop link with its two findings.
 4. A generated Shorts script with the green "in range" badge.
 5. "How the score works" opened.

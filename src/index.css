@@ -590,6 +590,15 @@ select:focus {
 
 /* ---------- Bars ---------- */
 
+/* The four score parts sit in one panel, so they read as one breakdown. */
+.breakdown {
+  margin: 6px 0 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 11, 18, 0.28);
+}
+
 .bar-row {
   display: grid;
   grid-template-columns: minmax(0, 38%) 1fr 40px;
@@ -635,6 +644,83 @@ select:focus {
 
 .bar-fill.bad {
   background: linear-gradient(90deg, #ef4444, #dc2626);
+}
+
+/* ---------- Holder distribution ---------- */
+
+.holder-bar-wrap {
+  margin-top: 10px;
+}
+
+.holder-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(8, 11, 18, 0.65);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.holder-bar .seg {
+  height: 100%;
+}
+
+.seg-top1 {
+  background: linear-gradient(90deg, #ef4444, #f97316);
+}
+
+.seg-next4 {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.seg-next5 {
+  background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+}
+
+.seg-rest {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.holder-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.holder-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.legend-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.legend-dot.seg-top1 {
+  background: #ef4444;
+}
+
+.legend-dot.seg-next4 {
+  background: #f59e0b;
+}
+
+.legend-dot.seg-next5 {
+  background: #38bdf8;
+}
+
+.legend-dot.seg-rest {
+  background: rgba(148, 163, 184, 0.45);
 }
 
 /* ---------- Lists ---------- */
