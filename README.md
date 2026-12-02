@@ -30,6 +30,12 @@ A token result can also be **watched**: up to ten tokens stay in
 a watched chip re-runs the check live, and if the score fell the result says
 "score dropped 81 → 60" instead of quietly changing.
 
+The second input on Check Token is optional: **compare two tokens** and both
+checks run at once, then show two dials, both verdicts and the key stats side
+by side. Only the score and the smaller top-10 share get a "better" highlight —
+an unknown value never wins. With the second input empty the single check runs
+exactly as before.
+
 ### Share links
 
 Every result has a "Copy share link". The link carries only the input, so

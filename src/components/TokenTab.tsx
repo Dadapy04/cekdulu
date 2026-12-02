@@ -5,6 +5,7 @@ import { fmtPct, fmtUsd } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { chartEmbedUrl } from '../lib/chart';
+import { compareRows, toFacts } from '../lib/compare';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import {
   addToWatch,
@@ -109,10 +110,18 @@ export default function TokenTab({
   const [linkCopied, setLinkCopied] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
   const [watched, setWatched] = useState<WatchedItem[]>(() => loadWatch());
+  // Compare two tokens: the second input is optional and the single-check
+  // flow stays exactly the same while it is empty.
+  const [compareInput, setCompareInput] = useState('');
+  const [compareHint, setCompareHint] = useState(false);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const [pair, setPair] = useState<{ a: TokenScan; b: TokenScan } | null>(null);
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
   const runId = useRef(0);
   const autoStarted = useRef(false);
+  const compareId = useRef(0);
 
   // Opening a shared link checks that token once. The ref keeps React's
   // development double-mount from firing two scans.
@@ -139,6 +148,9 @@ export default function TokenTab({
     setCopied(false);
     setLinkCopied(false);
     setChartOpen(false);
+    // A fresh single check is not a comparison any more.
+    compareId.current += 1;
+    setPair(null);
     try {
       const result = await scanToken(v);
       if (runId.current !== id) return;
@@ -194,6 +206,32 @@ export default function TokenTab({
     if (await copyText(buildShareUrl(base, 'token', scan.mint))) {
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2200);
+    }
+  }
+
+  /** Check two tokens and show them side by side. The single-check flow is
+   *  untouched while the second input is empty. */
+  async function compare() {
+    const first = input.trim();
+    const second = compareInput.trim();
+    if (first === '' || second === '') {
+      setCompareHint(true);
+      return;
+    }
+    const id = ++compareId.current;
+    setCompareHint(false);
+    setCompareBusy(true);
+    setCompareError(null);
+    setPair(null);
+    try {
+      const [a, b] = await Promise.all([scanToken(first), scanToken(second)]);
+      if (compareId.current !== id) return;
+      setPair({ a, b });
+    } catch (err) {
+      if (compareId.current !== id) return;
+      setCompareError(friendlyError(err));
+    } finally {
+      if (compareId.current === id) setCompareBusy(false);
     }
   }
 
@@ -276,6 +314,32 @@ export default function TokenTab({
             Try: PYUSD
           </button>
         </div>
+        <label htmlFor="compare-input">Compare with (optional)</label>
+        <input
+          id="compare-input"
+          type="text"
+          value={compareInput}
+          onChange={(e) => {
+            setCompareInput(e.target.value);
+            if (compareHint) setCompareHint(false);
+          }}
+          placeholder="A second mint address"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <button
+          className="btn secondary"
+          disabled={compareBusy || loading}
+          aria-busy={compareBusy}
+          onClick={() => void compare()}
+        >
+          {compareBusy ? 'Comparing…' : 'Compare two tokens'}
+        </button>
+        {compareHint && (
+          <p className="warn-hint">Fill in both mint addresses to compare them.</p>
+        )}
+        {compareError != null && <div className="error">{compareError}</div>}
         {emptyHint && <p className="warn-hint">Paste a mint address or a token link first.</p>}
         {error != null && <div className="error">{error}</div>}
         {loading && (
@@ -345,6 +409,44 @@ export default function TokenTab({
           </div>
         )}
       </div>
+
+      {pair != null && (
+        <div className="card compare" aria-live="polite">
+          <h2>Compare</h2>
+          <div className="compare-head">
+            {[pair.a, pair.b].map((token) => (
+              <div className="compare-side" key={token.mint}>
+                <ScoreRing
+                  size={104}
+                  score={token.score}
+                  verdict={token.verdict}
+                  ariaLabel={`${token.symbol} score ${token.score} out of 100`}
+                />
+                <div className="name">{token.symbol}</div>
+                <span className={`badge ${verdictClass(token.verdict)}`}>
+                  {token.verdict}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="compare-table">
+            {compareRows(toFacts(pair.a), toFacts(pair.b)).map((row) => (
+              <div className="compare-row" key={row.label}>
+                <span className="k">{row.label}</span>
+                <span className={row.winner === 'a' ? 'win' : ''}>{row.a}</span>
+                <span className={row.winner === 'b' ? 'win' : ''}>{row.b}</span>
+              </div>
+            ))}
+          </div>
+          <p className="hint" style={{ marginTop: 8 }}>
+            A highlighted value is the better one where that is unambiguous — a
+            higher score, or a lower top-10 share.
+          </p>
+          <button className="btn secondary" onClick={() => setPair(null)}>
+            Close comparison
+          </button>
+        </div>
+      )}
 
       {scan != null && (
         <div className={`card result ${verdictClass(scan.verdict)}`} aria-live="polite">

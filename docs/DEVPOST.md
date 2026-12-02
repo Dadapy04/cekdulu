@@ -194,3 +194,4 @@ answer is in English.
 5. "How the score works" opened.
 6. The price chart opened on a token result (DexScreener embed).
 7. The Watched row with a "score dropped" badge after re-checking a token.
+8. A comparison of BONK and PYUSD, with the better value highlighted.

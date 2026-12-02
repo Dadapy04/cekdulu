@@ -723,6 +723,66 @@ select:focus {
   background: rgba(148, 163, 184, 0.45);
 }
 
+/* ---------- Compare two tokens ---------- */
+
+.compare-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 11, 18, 0.3);
+  text-align: center;
+}
+
+.compare-side .name {
+  font-size: 14px;
+  font-weight: 800;
+  word-break: break-word;
+}
+
+.compare-table {
+  display: grid;
+  gap: 2px;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.9fr);
+  gap: 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-row:nth-child(odd) {
+  background: rgba(31, 42, 61, 0.4);
+}
+
+.compare-row .k {
+  color: var(--muted);
+}
+
+.compare-row > span:not(.k) {
+  text-align: right;
+}
+
+.compare-row .win {
+  color: var(--accent);
+  font-weight: 800;
+}
+
 /* ---------- Lists ---------- */
 
 ul.reasons {

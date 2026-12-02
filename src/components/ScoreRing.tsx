@@ -14,10 +14,14 @@ export default function ScoreRing({
   score,
   verdict,
   ariaLabel,
+  size = 132,
 }: {
   score: number;
   verdict: string;
   ariaLabel: string;
+  /** Rendered size in px; the drawing scales, so a comparison can show two
+   *  smaller dials side by side on a phone. */
+  size?: number;
 }) {
   const r = 52;
   const circumference = 2 * Math.PI * r;
@@ -32,8 +36,8 @@ export default function ScoreRing({
   return (
     <svg
       className="score-ring"
-      width="132"
-      height="132"
+      width={size}
+      height={size}
       viewBox="0 0 132 132"
       role="img"
       aria-label={ariaLabel}

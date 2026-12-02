@@ -17,6 +17,7 @@ import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
+import { compareRows } from '../src/lib/compare';
 
 let failures = 0;
 
@@ -369,6 +370,41 @@ check(
   splitHolderShares(120, 130, 140).top1 === 100,
   JSON.stringify(splitHolderShares(120, 130, 140)),
 );
+
+// ---------- Comparing two tokens ----------
+
+const factsA = {
+  score: 81,
+  verdict: 'Safe',
+  top10: 18,
+  liquidityUsd: 1_000_000,
+  volume24hUsd: 50_000,
+  pairAgeDays: 400,
+};
+const factsB = {
+  score: 0,
+  verdict: 'High Risk',
+  top10: 88.4,
+  liquidityUsd: 100,
+  volume24hUsd: 10,
+  pairAgeDays: 2,
+};
+const rows = compareRows(factsA, factsB);
+const scoreRow = rows.find((r) => r.label === 'Score');
+const holdersRow = rows.find((r) => r.label === 'Top-10 holders');
+check('the higher score wins a comparison', scoreRow?.winner === 'a', JSON.stringify(scoreRow));
+check('the lower top-10 share wins', holdersRow?.winner === 'b', JSON.stringify(holdersRow));
+check(
+  'both values are always shown',
+  scoreRow?.a === '81/100' && scoreRow?.b === '0/100' && holdersRow?.a === '18.0%',
+  JSON.stringify(rows),
+);
+check(
+  'unknown holders tie, they never win',
+  compareRows({ ...factsA, top10: null }, factsB).find((r) => r.label === 'Top-10 holders')
+    ?.winner === 'tie',
+);
+check('every comparison has six rows', rows.length === 6, String(rows.length));
 
 // ---------- Watchlist ----------
 
