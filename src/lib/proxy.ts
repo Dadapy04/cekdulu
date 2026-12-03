@@ -876,15 +876,29 @@ export const APPROVAL_LIMIT = 10;
 interface JupiterHoldingEntry {
   account?: string;
   amount?: string;
+  /** Jupiter's own human amount — the figure the answer already divided. */
+  uiAmount?: number | null;
+  uiAmountString?: string;
   decimals?: number;
 }
 
 function parseJupiterHolding(mint: string, entry: JupiterHoldingEntry): WalletToken | null {
   const raw = entry.amount;
   const decimals = entry.decimals;
-  if (typeof raw !== 'string' || typeof decimals !== 'number') return null;
-  const amount = Number(raw) / 10 ** decimals;
-  if (!(amount > 0)) return null;
+  // Jupiter's own human amount wins: it already applied the token's decimals,
+  // and a missing decimals field would otherwise leave the raw integer as if
+  // the token had none — a balance a million times too big.
+  let amount: number | null = null;
+  if (typeof entry.uiAmount === 'number' && Number.isFinite(entry.uiAmount)) {
+    amount = entry.uiAmount;
+  } else if (
+    typeof raw === 'string' &&
+    typeof decimals === 'number' &&
+    /^[0-9]+$/.test(raw)
+  ) {
+    amount = Number(raw) / 10 ** decimals;
+  }
+  if (amount == null || !(amount > 0)) return null;
   const account = typeof entry.account === 'string' ? entry.account : null;
   return {
     mint,

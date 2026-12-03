@@ -207,6 +207,8 @@ export function sellStatusLabel(status: SellStatus): string {
  *  keeps its significant digits instead of collapsing to 0. */
 export function fmtTokens(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—';
+  if (n >= 1_000_000_000_000_000) return `${(n / 1_000_000_000_000_000).toFixed(2)}Q`;
+  if (n >= 1_000_000_000_000) return `${(n / 1_000_000_000_000).toFixed(2)}T`;
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return n.toLocaleString('en-US', { maximumFractionDigits: 2 });

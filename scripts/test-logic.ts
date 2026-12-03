@@ -1144,6 +1144,12 @@ check('an unknown amount stays a dash', fmtUsdFine(null) === '—');
 // A wallet can hold billions of a meme token: "13500000000.00M" read as
 // thirteen billion million, so the unit has to follow the size.
 check('billions read in B', fmtTokens(13_500_000_000) === '13.50B', fmtTokens(13_500_000_000));
+check('trillions read in T', fmtTokens(2_000_000_000_000) === '2.00T', fmtTokens(2_000_000_000_000));
+check(
+  'quadrillions read in Q',
+  fmtTokens(13_500_000_000_000_000) === '13.50Q',
+  fmtTokens(13_500_000_000_000_000),
+);
 check('millions read in M', fmtTokens(2_500_000) === '2.50M', fmtTokens(2_500_000));
 check('thousands keep separators', fmtTokens(9_500.84) === '9,500.84', fmtTokens(9_500.84));
 check('a sub-unit balance keeps its digits', fmtTokens(0.0001234) === '0.000123', fmtTokens(0.0001234));
