@@ -1,0 +1,154 @@
+// Finding a token from a name, a ticker, or an address.
+//
+// Most beginners know a token's name, not its contract address — and most of
+// them are not on Solana at all. This turns what is typed into one of three
+// things: a Solana mint, an EVM address, or a search query, then ranks what
+// DexScreener answers so one clear match can be checked directly and several
+// good ones become a picker instead of a guess.
+//
+// DexScreener names a chain with a string ("solana", "ethereum", "bsc", …), so
+// the chain is kept as that string and mapped where a number is needed.
+// Pure: the offline self-test checks the classification, the ranking and the
+// picker rule.
+
+import { isBase58Pubkey } from './mintinput';
+
+/** The EVM chains the quick check can read, by DexScreener's chain id. */
+export const EVM_CHAINS: Record<string, { id: number; label: string }> = {
+  ethereum: { id: 1, label: 'Ethereum' },
+  bsc: { id: 56, label: 'BSC' },
+  base: { id: 8453, label: 'Base' },
+  arbitrum: { id: 42161, label: 'Arbitrum' },
+};
+
+export function chainLabel(chain: string): string {
+  return EVM_CHAINS[chain]?.label ?? (chain === 'solana' ? 'Solana' : chain);
+}
+
+export type TokenInput =
+  | { kind: 'empty' }
+  | { kind: 'solana'; value: string }
+  | { kind: 'evm'; value: string }
+  | { kind: 'search'; query: string };
+
+const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
+
+/** A number from either shape an API may answer it in, or null. */
+const num = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && /^-?[0-9]+(\.[0-9]+)?$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return null;
+};
+
+export function classifyInput(raw: string): TokenInput {
+  const text = raw.trim();
+  if (text === '') return { kind: 'empty' };
+  if (EVM_RE.test(text)) return { kind: 'evm', value: text.toLowerCase() };
+  if (isBase58Pubkey(text)) return { kind: 'solana', value: text };
+  return { kind: 'search', query: text };
+}
+
+export interface SearchRow {
+  /** DexScreener's chain id, kept as the string it answers. */
+  chain: string;
+  chainLabel: string;
+  dexId: string;
+  /** The base token's contract address. */
+  address: string;
+  symbol: string;
+  name: string;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  priceUsd: number | null;
+  pairCreatedAt: number | null;
+  pairAddress: string;
+}
+
+/** Read DexScreener's search answer. Anything unreadable is dropped instead of
+ *  being guessed at, so a match is only ever a token DexScreener named. */
+export function parseSearchRows(json: unknown): SearchRow[] {
+  if (json == null || typeof json !== 'object') return [];
+  const pairs = (json as { pairs?: unknown }).pairs;
+  if (!Array.isArray(pairs)) return [];
+  const out: SearchRow[] = [];
+  for (const entry of pairs) {
+    if (entry == null || typeof entry !== 'object') continue;
+    const pair = entry as Record<string, unknown>;
+    const chain = typeof pair.chainId === 'string' ? pair.chainId : null;
+    if (chain == null) continue;
+    const base = pair.baseToken as
+      | { address?: unknown; symbol?: unknown; name?: unknown }
+      | undefined;
+    const address = typeof base?.address === 'string' ? base.address : null;
+    if (address == null) continue;
+    const liquidity = (pair.liquidity as { usd?: unknown } | undefined)?.usd;
+    const volume = (pair.volume as { h24?: unknown } | undefined)?.h24;
+    out.push({
+      chain,
+      chainLabel: chainLabel(chain),
+      dexId: typeof pair.dexId === 'string' ? pair.dexId : '',
+      address,
+      symbol: typeof base?.symbol === 'string' ? base.symbol : '???',
+      name: typeof base?.name === 'string' ? base.name : 'Unknown',
+      liquidityUsd: num(liquidity),
+      volume24hUsd: num(volume),
+      priceUsd: num(pair.priceUsd),
+      pairCreatedAt: num(pair.pairCreatedAt),
+      pairAddress: typeof pair.pairAddress === 'string' ? pair.pairAddress : '',
+    });
+  }
+  return out;
+}
+
+/** How well one row answers the query: 0 is the exact ticker, 3 is only a
+ *  loose match. Ties are broken by liquidity, never by chance. */
+export type MatchTier = 0 | 1 | 2 | 3;
+
+export interface RankedMatch extends SearchRow {
+  tier: MatchTier;
+}
+
+/** Rank matches: exact ticker first, then exact name, then a name that really
+ *  contains the query, then everything else — deeper liquidity breaks a tie.
+ *  The same token on two pairs is offered once. Pure. */
+export function rankMatches(rows: SearchRow[], query: string): RankedMatch[] {
+  const q = query.trim().toLowerCase();
+  const seen = new Set<string>();
+  const ranked: RankedMatch[] = [];
+  for (const row of rows) {
+    const key = `${row.chain}:${row.address.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const symbol = row.symbol.toLowerCase();
+    const name = row.name.toLowerCase();
+    const tier: MatchTier =
+      symbol === q
+        ? 0
+        : name === q
+          ? 1
+          : q.length >= 3 && (name.includes(q) || symbol.includes(q))
+            ? 2
+            : 3;
+    ranked.push({ ...row, tier });
+  }
+  return ranked.sort(
+    (a, b) => a.tier - b.tier || (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0),
+  );
+}
+
+/** Nothing, exactly one clear winner, or a picker of up to five. A shared
+ *  ticker (USDC on four chains) is a picker, never a silent guess. */
+export type Pick =
+  | { kind: 'none' }
+  | { kind: 'single'; match: RankedMatch }
+  | { kind: 'pick'; options: RankedMatch[] };
+
+export function pickMatch(ranked: RankedMatch[]): Pick {
+  if (ranked.length === 0) return { kind: 'none' };
+  const tier = ranked[0].tier;
+  const best = ranked.filter((row) => row.tier === tier);
+  if (best.length === 1) return { kind: 'single', match: best[0] };
+  return { kind: 'pick', options: best.slice(0, 5) };
+}

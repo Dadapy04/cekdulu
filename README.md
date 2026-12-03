@@ -8,12 +8,15 @@ Live demo: <https://dadapy04.github.io/cekdulu/>
 "CheckFirst" is the English name for this app (a direct translation of the original
 Indonesian name, *CekDulu*).
 
-1. **Check Token** — paste a Solana mint address (or a DexScreener / Pump.fun /
-   Birdeye / Solscan link) → a 0–100 risk score + a Safe / Caution / High Risk
-   verdict + a plain-English explanation. The score is computed live from
-   on-chain data. Every address in a pasted link is tried until one really is a
-   mint, and a DexScreener **pair** link works too: the app asks DexScreener
-   which token that pair trades.
+1. **Check Token** — paste a token **name or ticker** (BONK), a Solana mint
+   address, an EVM contract (`0x…`), or a DexScreener / Pump.fun / Birdeye /
+   Solscan link. A Solana token gets a 0–100 risk score + a Safe / Caution /
+   High Risk verdict + a plain-English explanation, computed live from on-chain
+   data. A name is searched on DexScreener (see below); one clear match is then
+   checked directly, and an EVM token gets its own, clearly labelled quick check.
+   Every address in a pasted link is tried until one really is a mint, and a
+   DexScreener **pair** link works too: the app asks DexScreener which token
+   that pair trades.
 2. **Check Link** — paste any link → a heuristic verdict (safe vs suspicious) +
    a list of red flags in plain English.
 3. **Make Content** — one tap turns a check result into a Shorts script: the hook
@@ -150,6 +153,41 @@ to another domain, a non-200 status or a non-HTML answer each add a finding. The
 score can only go **up**, and the verdict is the worse of the two. If the Worker
 cannot answer (for example before `cekdulu-ai` is redeployed with this route),
 the result keeps the heuristic verdict and says "live fetch unavailable".
+
+## Name search (all chains)
+
+Most beginners know a token's name, not its contract address. Typing a name or
+ticker (anything that is not a Solana mint and not a `0x` address) searches
+DexScreener: `GET api.dexscreener.com/latest/dex/search?q=…` — **one request,
+direct from the browser** (CORS-open, verified live), no Worker and no key.
+
+Matches are ranked: exact ticker first, then exact name, then a name that really
+contains the query, then the rest — deeper liquidity breaks a tie, and the same
+token on two pairs is offered once. One clear winner is checked directly;
+several plausible matches become a picker of up to five rows (token, name, chain,
+liquidity) and nothing is checked until one is tapped. No match says "no token
+found named X — try the contract address", never a guess.
+
+## EVM quick check — honestly narrower
+
+A Solana token can be read deeply here (mint and freeze authority, holder
+distribution, pool vaults). An EVM token cannot, so the app never pretends the
+same depth. Every EVM card says: **"EVM quick check — honeypot, buy/sell tax and
+liquidity only. The full Solana-style checks do not apply to this chain."**
+
+- `GET api.honeypot.is/v2/IsHoneypot?address=<0x>&chainID=<id>` — direct from
+  the browser (CORS-open, verified live). Chains: Ethereum (1), BSC (56), Base
+  (8453), Arbitrum (42161).
+- Score 0–100: start 100; honeypot → 0; cannot sell → 0; sell tax above 25% →
+  −40; buy tax above 10% → −20; transfers pausable → −20; liquidity under $10K
+  → −15; pair younger than a day → −10; not open source → −5; floor 0. Bands:
+  ≥80 Safe, 50–79 Caution, <50 High Risk — the same bands as Solana, so the UI
+  stays consistent, and each figure in the reasons matches the deduction.
+- A fact this check could not read **deducts nothing** — an unknown is not a
+  problem, the same rule as the Solana fail-safe.
+- If honeypot.is fails, or the chain is not supported: the DexScreener basics
+  (price, pool liquidity, 24h volume, pair age) and **"Full risk check is not
+  available for this chain yet"** — never an invented score.
 
 ## Score model (100 points)
 

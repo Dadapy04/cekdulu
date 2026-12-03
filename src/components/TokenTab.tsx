@@ -11,6 +11,15 @@ import { compareRows, toFacts } from '../lib/compare';
 import { tokenCardModel } from '../lib/sharecard';
 import { downloadShareCard } from '../lib/sharecardimage';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
+import { extractMints } from '../lib/mintinput';
+import { classifyInput, pickMatch, rankMatches, type RankedMatch } from '../lib/namesearch';
+import {
+  EVM_SCOPE_NOTE,
+  checkEvm,
+  resolveEvmChain,
+  searchByName,
+  type EvmResult,
+} from '../lib/evmscan';
 import {
   addToWatch,
   loadWatch,
@@ -51,6 +60,15 @@ function dexLabel(id: string): string {
 
 function verdictClass(v: Verdict): string {
   return v === 'Safe' ? 'safe' : v === 'Caution' ? 'caution' : 'risk';
+}
+
+/** A yes/no fact that this check could not read is "Unknown", never "No". */
+function yesNo(v: boolean | null): string {
+  return v == null ? 'Unknown' : v ? 'Yes' : 'No';
+}
+
+function honeypotLabel(v: boolean | null): string {
+  return v == null ? 'Unknown' : v ? 'Yes — cannot sell' : 'No';
 }
 
 /** Turn transport-level failures into an explanation a user can act on.
@@ -152,6 +170,15 @@ export default function TokenTab({
   const [compareBusy, setCompareBusy] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [pair, setPair] = useState<{ a: TokenScan; b: TokenScan } | null>(null);
+  // An EVM token gets the quick check instead of the Solana one, and a name
+  // search that matches several tokens gets a picker instead of a guess.
+  const [evm, setEvm] = useState<EvmResult | null>(null);
+  const [evmBusy, setEvmBusy] = useState(false);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [picker, setPicker] = useState<{ query: string; options: RankedMatch[] } | null>(
+    null,
+  );
+  const [searchNote, setSearchNote] = useState<string | null>(null);
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
   const runId = useRef(0);
@@ -176,7 +203,30 @@ export default function TokenTab({
       setHint(null);
       return;
     }
-    const timer = window.setTimeout(() => setHint(probeInput(text, 'token')), 250);
+    const timer = window.setTimeout(() => {
+      if (extractMints(text).length > 0) {
+        setHint(probeInput(text, 'token'));
+        return;
+      }
+      const parsed = classifyInput(text);
+      if (parsed.kind === 'evm') {
+        setHint({
+          kind: 'address',
+          address: parsed.value,
+          hint: 'EVM address — a quick honeypot and liquidity check on Ethereum, BSC, Base or Arbitrum.',
+        });
+        return;
+      }
+      if (parsed.kind === 'search' && parsed.query.length >= 2) {
+        setHint({
+          kind: 'no-address',
+          address: null,
+          hint: `Name search: Check looks for “${parsed.query}” on DexScreener, across chains.`,
+        });
+        return;
+      }
+      setHint(probeInput(text, 'token'));
+    }, 250);
     return () => window.clearTimeout(timer);
   }, [input]);
 
@@ -185,6 +235,20 @@ export default function TokenTab({
     if (v === '') {
       setEmptyHint(true);
       return;
+    }
+    // A name or an EVM address is a different kind of check, routed before
+    // the Solana path so that path stays exactly what it was. A link always
+    // stays with the Solana path: it carries a mint (or a pair) inside it.
+    if (extractMints(v).length === 0) {
+      const parsed = classifyInput(v);
+      if (parsed.kind === 'evm') {
+        void runEvm(parsed.value, null);
+        return;
+      }
+      if (parsed.kind === 'search') {
+        void runSearch(parsed.query);
+        return;
+      }
     }
     const id = ++runId.current;
     // Cancel whatever the previous check still has in flight.
@@ -205,6 +269,13 @@ export default function TokenTab({
     setChartOpen(false);
     setDeep(null);
     setDeepBusy(false);
+    // A Solana check replaces whatever an earlier name search or EVM check
+    // put on screen.
+    setEvm(null);
+    setEvmBusy(false);
+    setSearchBusy(false);
+    setPicker(null);
+    setSearchNote(null);
     // A fresh single check is not a comparison any more.
     compareId.current += 1;
     setPair(null);
@@ -325,6 +396,93 @@ export default function TokenTab({
     }
   }
 
+  /** Check an EVM token. This is the quick check — honeypot, tax and market
+   *  only — and the card says exactly that. */
+  async function runEvm(address: string, chain: string | null) {
+    const id = ++runId.current;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setEmptyHint(false);
+    setInput(address);
+    setLoading(true);
+    setEvmBusy(true);
+    setSearchBusy(false);
+    setError(null);
+    setScan(null);
+    setEvm(null);
+    setPicker(null);
+    setSearchNote(null);
+    setExplanation(null);
+    setDeep(null);
+    setDeepBusy(false);
+    setWatchNote(null);
+    try {
+      const resolved = chain ?? (await resolveEvmChain(address));
+      if (runId.current !== id) return;
+      if (resolved == null) {
+        setError(
+          'No Ethereum, BSC, Base or Arbitrum market was found for this address, so the EVM quick check cannot run.',
+        );
+        return;
+      }
+      const result = await checkEvm(address, resolved);
+      if (runId.current !== id) return;
+      setEvm(result);
+    } catch (err) {
+      if (runId.current !== id) return;
+      setError(friendlyError(err));
+    } finally {
+      if (runId.current === id) {
+        setLoading(false);
+        setEvmBusy(false);
+      }
+    }
+  }
+
+  /** Find a token by name or ticker, then check the one clear match — or let
+   *  the user pick when several tokens share the name. */
+  async function runSearch(query: string) {
+    const id = ++runId.current;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setEmptyHint(false);
+    setInput(query);
+    setLoading(true);
+    setEvmBusy(false);
+    setSearchBusy(true);
+    setError(null);
+    setScan(null);
+    setEvm(null);
+    setPicker(null);
+    setSearchNote(null);
+    setExplanation(null);
+    setDeep(null);
+    setDeepBusy(false);
+    try {
+      const found = rankMatches(await searchByName(query), query);
+      if (runId.current !== id) return;
+      const pick = pickMatch(found);
+      if (pick.kind === 'none') {
+        setSearchNote(
+          `No token found named “${query}” on any chain — try the contract address instead.`,
+        );
+        return;
+      }
+      if (pick.kind === 'single') {
+        // One clear winner: check it directly, on whichever chain it is.
+        if (pick.match.chain === 'solana') void run(pick.match.address);
+        else void runEvm(pick.match.address, pick.match.chain);
+        return;
+      }
+      setPicker({ query, options: pick.options });
+    } catch (err) {
+      if (runId.current !== id) return;
+      setError(friendlyError(err));
+    } finally {
+      if (runId.current === id) setLoading(false);
+    }
+  }
+
   /** Save or forget the scanned token. The entry keeps the score seen now,
    *  so the next check can honestly say whether it fell. */
   function toggleWatch() {
@@ -396,6 +554,9 @@ export default function TokenTab({
     scan != null ? (watched.find((w) => w.mint === scan.mint)?.score ?? null) : null;
   const drop = scan != null && savedScore != null ? scoreDrop(savedScore, scan.score) : 0;
 
+  const evmChainLabel =
+    evm == null ? '' : evm.kind === 'check' ? evm.check.chainLabel : evm.basics.chainLabel;
+
   return (
     <div>
       <div className="mode-switch" role="group" aria-label="What to check">
@@ -429,12 +590,13 @@ export default function TokenTab({
       </div>
 
       <div className="card" hidden={mode === 'wallet'}>
-        <h2>Check Solana Token</h2>
+        <h2>Check a Token</h2>
         <p className="hint">
-          Paste a token mint address, or a DexScreener / Pump.fun / Birdeye / Solscan link.
-          The score is computed live from on-chain data — no fake scores.
+          Paste a token name, a ticker, a Solana mint, or an EVM contract (0x…) — try
+          BONK. A name is looked up on DexScreener; an EVM token gets a quick
+          honeypot, tax and liquidity check. No fake scores.
         </p>
-        <label htmlFor="mint-input">Mint address / link</label>
+        <label htmlFor="mint-input">Token name, symbol, or contract address</label>
         <input
           id="mint-input"
           type="text"
@@ -449,7 +611,7 @@ export default function TokenTab({
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || loading) return;
             void run(input);
           }}
-          placeholder="Example: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+          placeholder="Token name, symbol, or contract address — try BONK"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -518,7 +680,11 @@ export default function TokenTab({
         )}
         {loading && (
           <p className="loading" role="status">
-            Fetching on-chain data… (mint, holders, liquidity, market)
+            {evmBusy
+              ? 'Running the EVM quick check… (honeypot, buy/sell tax, liquidity)'
+              : searchBusy
+                ? 'Searching DexScreener for that token name…'
+                : 'Fetching on-chain data… (mint, holders, liquidity, market)'}
           </p>
         )}
 
@@ -583,6 +749,144 @@ export default function TokenTab({
           </div>
         )}
       </div>
+
+      {mode === 'token' && picker != null && (
+        <div className="card" aria-live="polite">
+          <h2>Which token?</h2>
+          <p className="hint">
+            “{picker.query}” matches more than one token. Tap the one you mean —
+            nothing is checked until you pick.
+          </p>
+          {picker.options.map((option) => (
+            <button
+              key={`${option.chain}:${option.address}`}
+              type="button"
+              className="holder-btn"
+              onClick={() => {
+                if (option.chain === 'solana') void run(option.address);
+                else void runEvm(option.address, option.chain);
+              }}
+              title={`${option.address} on ${option.chainLabel}`}
+            >
+              <span>
+                {option.symbol}
+                <br />
+                <span className="hint">{option.name}</span>
+              </span>
+              <span style={{ textAlign: 'right' }}>
+                {option.chainLabel}
+                <br />
+                <span className="hint">{fmtUsd(option.liquidityUsd)} liquidity</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mode === 'token' && searchNote != null && (
+        <div className="card">
+          <p className="warn-hint">{searchNote}</p>
+        </div>
+      )}
+
+      {mode === 'token' && evm != null && (
+        <div className="card result" aria-live="polite">
+          <h2>
+            EVM quick check <span className="badge neutral">{evmChainLabel}</span>
+          </h2>
+          <p className="hint">{EVM_SCOPE_NOTE}</p>
+          {evm.kind === 'check' ? (
+            <>
+              <div className="score-wrap">
+                <ScoreRing
+                  size={120}
+                  score={evm.check.score}
+                  verdict={evm.check.verdict}
+                  ariaLabel={`Score ${evm.check.score} out of 100`}
+                />
+                <div className="score-meta">
+                  <div className="sub">
+                    <span>Price {fmtUsd(evm.check.market.priceUsd)}</span>
+                    <span>Liq {fmtUsd(evm.check.market.liquidityUsd)}</span>
+                  </div>
+                  <span className={`badge ${verdictClass(evm.check.verdict)}`}>
+                    {evm.check.verdict}
+                  </span>
+                </div>
+              </div>
+              <h3>Quick-check facts</h3>
+              <div className="stat-grid">
+                <div className="stat">
+                  <div className="k">Honeypot</div>
+                  <div className="v">{honeypotLabel(evm.check.facts.isHoneypot)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Sell tax</div>
+                  <div className="v">{fmtPct(evm.check.facts.sellTaxPct)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Buy tax</div>
+                  <div className="v">{fmtPct(evm.check.facts.buyTaxPct)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Transfers pausable</div>
+                  <div className="v">{yesNo(evm.check.facts.transferPausable)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Open source</div>
+                  <div className="v">{yesNo(evm.check.facts.openSource)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">24h volume</div>
+                  <div className="v">{fmtUsd(evm.check.market.volume24hUsd)}</div>
+                </div>
+              </div>
+              <h3>Why this score</h3>
+              <ul className="reasons">
+                {evm.check.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+              <p className="hint" style={{ marginTop: 12 }}>
+                Contract: <span className="mono">{evm.check.address}</span> · Checked{' '}
+                {new Date(evm.check.checkedAt).toLocaleTimeString('en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="warn-hint">{evm.note}</p>
+              <div className="stat-grid">
+                <div className="stat">
+                  <div className="k">Price</div>
+                  <div className="v">{fmtUsd(evm.basics.market?.priceUsd)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Pool liquidity</div>
+                  <div className="v">{fmtUsd(evm.basics.market?.liquidityUsd)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">24h volume</div>
+                  <div className="v">{fmtUsd(evm.basics.market?.volume24hUsd)}</div>
+                </div>
+                <div className="stat">
+                  <div className="k">Pair age</div>
+                  <div className="v">
+                    {evm.basics.market?.pairAgeDays == null
+                      ? '—'
+                      : `${Math.floor(evm.basics.market.pairAgeDays)} days`}
+                  </div>
+                </div>
+              </div>
+              <p className="hint" style={{ marginTop: 12 }}>
+                Contract: <span className="mono">{evm.basics.address}</span>
+              </p>
+            </>
+          )}
+        </div>
+      )}
 
       {mode === 'token' && pair != null && (
         <div className="card compare" aria-live="polite">

@@ -54,6 +54,20 @@ import type { DeepCheck } from '../src/lib/deep';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
+import {
+  EVM_CHAINS,
+  classifyInput,
+  parseSearchRows,
+  pickMatch,
+  rankMatches,
+  type SearchRow,
+} from '../src/lib/namesearch';
+import {
+  marketFromPairs,
+  parseHoneypot,
+  scoreEvm,
+  verdictFor,
+} from '../src/lib/evmscan';
 import type { TokenScan } from '../src/lib/scan';
 
 let failures = 0;
@@ -1514,6 +1528,176 @@ check(
   probeInput('nope', 'wallet').hint,
 );
 check('the link tab accepts a url', probeInput('https://example.com', 'link').kind === 'link');
+
+// ---------- Name search and the EVM quick check ----------
+
+check('a name is a search', classifyInput('BONK').kind === 'search');
+check('a raw mint is still Solana', classifyInput(BONK_MINT).kind === 'solana');
+const evmAddress = '0x' + 'a1'.repeat(20);
+const evmInput = classifyInput(evmAddress);
+check('an EVM address is recognised', evmInput.kind === 'evm' && evmInput.value === evmAddress);
+check('a short 0x string is a search', classifyInput('0x1234').kind === 'search');
+check('an empty box is empty', classifyInput('   ').kind === 'empty');
+
+function searchRow(
+  chain: string,
+  address: string,
+  symbol: string,
+  name: string,
+  liquidityUsd: number | null,
+): SearchRow {
+  return {
+    chain,
+    chainLabel: chain,
+    dexId: 'test',
+    address,
+    symbol,
+    name,
+    liquidityUsd,
+    volume24hUsd: null,
+    priceUsd: null,
+    pairCreatedAt: null,
+    pairAddress: '',
+  };
+}
+
+const searchAnswer = {
+  pairs: [
+    {
+      chainId: 'solana',
+      dexId: 'raydium',
+      pairAddress: 'pair1',
+      baseToken: { address: BONK_MINT, symbol: 'BONK', name: 'Bonk' },
+      liquidity: { usd: 900 },
+      volume: { h24: 10 },
+      priceUsd: '0.00002',
+      pairCreatedAt: 1,
+    },
+    {
+      chainId: 'ethereum',
+      dexId: 'uniswap',
+      pairAddress: 'pair2',
+      baseToken: { address: evmAddress, symbol: 'USDC', name: 'USD Coin' },
+      liquidity: { usd: 5_000_000 },
+    },
+    {
+      chainId: 'base',
+      dexId: 'aerodrome',
+      pairAddress: 'pair3',
+      baseToken: { address: evmAddress, symbol: 'USDC', name: 'USD Coin' },
+      liquidity: { usd: 900_000 },
+    },
+    {
+      chainId: 1,
+      baseToken: { address: evmAddress, symbol: 'NUMERIC', name: 'Wrong shape' },
+    },
+  ],
+};
+const parsedRows = parseSearchRows(searchAnswer);
+check('only the well-formed pairs are kept', parsedRows.length === 3, String(parsedRows.length));
+check('a search row keeps its chain and ticker', parsedRows[0]?.chain === 'solana' && parsedRows[0]?.symbol === 'BONK', JSON.stringify(parsedRows[0]));
+check('a numeric chain id is dropped instead of guessed', !parsedRows.some((row) => row.symbol === 'NUMERIC'));
+check('unreadable search answers yield nothing', parseSearchRows(null).length === 0 && parseSearchRows({ pairs: 'x' }).length === 0);
+
+const exactSymbol = rankMatches(
+  [
+    searchRow('ethereum', '0x1', 'PEPE', 'Pepe', 50_000_000),
+    searchRow('solana', BONK_MINT, 'BONK', 'Bonk', 900),
+  ],
+  'bonk',
+);
+check('an exact ticker beats a looser, deeper match', exactSymbol[0]?.symbol === 'BONK' && exactSymbol[0]?.tier === 0, JSON.stringify(exactSymbol[0]));
+const exactName = rankMatches(
+  [
+    searchRow('ethereum', '0x1', 'PEPE', 'Bonk', 50_000_000),
+    searchRow('solana', BONK_MINT, 'BONK', 'Bonk', 900),
+  ],
+  'Bonk',
+);
+check('an exact ticker still beats an exact name', exactName[0]?.symbol === 'BONK', exactName[0]?.symbol);
+const liquidityTie = rankMatches(
+  [
+    searchRow('solana', 'mintA', 'BONK', 'Bonk', 100),
+    searchRow('solana', 'mintB', 'BONK', 'Bonk', 900),
+  ],
+  'bonk',
+);
+check('deeper liquidity breaks a tie', liquidityTie[0]?.address === 'mintB', liquidityTie[0]?.address);
+const deduped = rankMatches(
+  [searchRow('base', '0x1', 'USDC', 'USD Coin', 1), searchRow('base', '0x1', 'USDC', 'USD Coin', 9)],
+  'USDC',
+);
+check('the same token on two pairs is offered once', deduped.length === 1, String(deduped.length));
+
+const usdcRows = rankMatches(
+  [
+    searchRow('ethereum', '0x1', 'USDC', 'USD Coin', 5_000_000),
+    searchRow('base', '0x2', 'USDC', 'USD Coin', 900_000),
+  ],
+  'USDC',
+);
+check('one clear winner is checked directly', pickMatch([usdcRows[0]]).kind === 'single');
+const shared = pickMatch(usdcRows);
+check('a shared ticker becomes a picker', shared.kind === 'pick' && shared.options.length === 2, shared.kind);
+check('no match is no match', pickMatch([]).kind === 'none');
+
+// EVM scoring, from the documented rules: one fixture per deduction.
+const cleanFacts = {
+  isHoneypot: false,
+  simulationSuccess: true,
+  buyTaxPct: 0,
+  sellTaxPct: 0,
+  transferPausable: false,
+  openSource: true,
+  holderCount: 1_000,
+};
+const cleanMarket = { liquidityUsd: 5_000_000, volume24hUsd: 1_000_000, priceUsd: 1, pairAgeDays: 400 };
+const cleanEvm = scoreEvm(evmAddress, 'ethereum', cleanFacts, cleanMarket);
+check('a clean EVM token scores 100 Safe', cleanEvm.score === 100 && cleanEvm.verdict === 'Safe', `${cleanEvm.score} ${cleanEvm.verdict}`);
+const honeypot = scoreEvm(evmAddress, 'ethereum', { ...cleanFacts, isHoneypot: true }, cleanMarket);
+check('a honeypot scores 0 and High Risk', honeypot.score === 0 && honeypot.verdict === 'High Risk', `${honeypot.score}`);
+check('a honeypot says nothing else matters', honeypot.reasons.length === 1, String(honeypot.reasons.length));
+const highTax = scoreEvm(evmAddress, 'bsc', { ...cleanFacts, sellTaxPct: 30 }, cleanMarket);
+check('a 30% sell tax costs 40 points', highTax.score === 60 && highTax.verdict === 'Caution', `${highTax.score}`);
+const badTokens = scoreEvm(evmAddress, 'base', {
+  isHoneypot: false,
+  simulationSuccess: true,
+  buyTaxPct: 20,
+  sellTaxPct: 40,
+  transferPausable: true,
+  openSource: false,
+  holderCount: 10,
+}, { liquidityUsd: 500, volume24hUsd: null, priceUsd: null, pairAgeDays: 0 });
+check('a pile of bad findings floors at 0', badTokens.score === 0, String(badTokens.score));
+const unknownEvm = scoreEvm(evmAddress, 'arbitrum', {
+  isHoneypot: null,
+  simulationSuccess: null,
+  buyTaxPct: null,
+  sellTaxPct: null,
+  transferPausable: null,
+  openSource: null,
+  holderCount: null,
+}, null);
+check('an unreadable fact deducts nothing', unknownEvm.score === 100, String(unknownEvm.score));
+check('the verdict bands match the Solana ones', verdictFor(80) === 'Safe' && verdictFor(79) === 'Caution' && verdictFor(49) === 'High Risk' && verdictFor(50) === 'Caution');
+
+const honeypotJson = {
+  honeypotResult: { isHoneypot: true },
+  simulationSuccess: false,
+  simulationResult: { buyTax: 5, sellTax: 99 },
+  contractCode: { openSource: false },
+  holderAnalysis: { totalHolders: 12 },
+  transferPausable: false,
+};
+const facts = parseHoneypot(honeypotJson);
+check('a honeypot answer is read as it stands', facts?.isHoneypot === true && facts.sellTaxPct === 99 && facts.openSource === false, JSON.stringify(facts));
+check('an answer with no honeypot verdict is unreadable', parseHoneypot(null) === null && parseHoneypot({}) === null);
+
+const otherChain = marketFromPairs(parsedRows, evmAddress, 'arbitrum');
+check('another chain\'s pair is not this token\'s market', otherChain === null);
+const ethMarket = marketFromPairs(parsedRows, evmAddress, 'ethereum');
+check('market data comes off the right chain', ethMarket?.liquidityUsd === 5_000_000, JSON.stringify(ethMarket));
+check('an EVM chain has a display label', EVM_CHAINS['bsc']?.id === 56 && EVM_CHAINS['arbitrum']?.label === 'Arbitrum');
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

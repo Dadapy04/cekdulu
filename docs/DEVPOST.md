@@ -98,10 +98,13 @@ tell anyone what to buy. It tells them what to check first.
 
 ## What it does
 
-1. **Check Token.** Paste a Solana mint address, or a DexScreener / Pump.fun /
-   Birdeye / Solscan link. The app reads the chain live and returns a 0-100 score
-   with a Safe / Caution / High Risk verdict, a breakdown, the top holders, and a
-   plain-English explanation.
+1. **Check Token.** Paste a token name or ticker (BONK), a Solana mint address, an
+   EVM contract (0x…), or a DexScreener / Pump.fun / Birdeye / Solscan link. For
+   Solana the app reads the chain live and returns a 0-100 score with a Safe /
+   Caution / High Risk verdict, a breakdown, the top holders, and a plain-English
+   explanation. A name is searched on DexScreener: one clear match is checked
+   directly, several tokens sharing the name become a picker of up to five, and no
+   match says so — it never guesses. An EVM token gets a quick check instead.
 2. **Check Link.** Paste any link before clicking it. It looks for lookalike
    domains, punycode, IP hosts, the "@" trick, shorteners, suspicious extensions,
    fake brand words, and a display text that does not match the real destination.
@@ -190,6 +193,13 @@ for a third party to move your tokens.
   pool nobody locked. They are checks to make, never advice to buy.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
+- **The EVM check is narrower, and says so.** Ethereum, BSC, Base and Arbitrum
+  tokens get a quick check — honeypot, buy and sell tax, liquidity — from
+  honeypot.is and DexScreener, both keyless and CORS-open. Every card says that
+  the Solana-style checks (mint and freeze authority, holder distribution) do not
+  apply, a fact it could not read deducts nothing, and an unsupported chain shows
+  the market basics with "full risk check is not available" instead of a score.
+  Nothing here is ever made up to look as deep as the Solana check.
 
 ## How we built it
 
@@ -276,3 +286,6 @@ answer is in English.
 13. Liquidity lock: "LP burned" or "lock unverified", with the LP percentages.
 14. The wallet check: a per-token list with scores and one verdict for the wallet.
 15. An explanation where every figure can be traced back to the result card.
+16. Typing "USDC" and the picker of its four chains, with each liquidity.
+17. An EVM quick check (BONK on Base), with the honest "EVM quick check —
+    honeypot, buy/sell tax and liquidity only" line.
