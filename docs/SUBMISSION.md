@@ -9,8 +9,9 @@ missing only the video still scores, so do steps 1–4 first.
 
 ## 1. Deploy the Worker (5 min, needs a Cloudflare API token)
 
-The live link fetch and the English AI answers both live in the Worker, so the
-site shows "live fetch unavailable" until it is redeployed:
+The live link fetch and the English AI answers both live in the Worker. The
+current Worker (including the /rpc relay) is already deployed and was verified
+live on 4 Dec 2026 — redeploy only if `worker/cekdulu-ai.js` changes after that:
 
 ```bash
 python3 worker/deploy-cekdulu-ai.py deploy <account_id>
@@ -87,13 +88,14 @@ Repo description, for GitHub itself:
 Add the topics: `solana`, `hackathon`, `cloudflare-workers`, `react`, `vite`,
 `security`, `phishing`.
 
-## 6. The eligibility decision (only you can make it)
+## 6. Eligibility — resolved, nothing to decide
 
-The official Devpost list says **Students only**. The body copy welcomes
-developers and independent builders. If you are not a student, do not submit to
-this event: the same project fits Pi Next (deadline 6 Jan 2027, free theme) —
-nothing in the app is tied to this hackathon beyond the words "SLAY HACKS 2026"
-in the header and the footer, which are two lines to change.
+The Devpost page's short list says "Students only", but the body copy welcomes
+developers and independent builders — and the organizer confirmed by email on
+30 Nov 2026 that graduates and non-students are welcome and prize-eligible.
+Submit to this event. (If that ever changed, the same project fits Pi Next —
+deadline 6 Jan 2027, free theme — and nothing in the app is tied to this
+hackathon beyond the words "SLAY HACKS 2026" in the header and the footer.)
 
 ## 7. What is still not built, and why
 
@@ -101,5 +103,5 @@ in the header and the footer, which are two lines to change.
 | --- | --- | --- |
 | Orca + Meteora pool vaults | not derived | A wrong vault address would remove a real whale from the count, which is worse than the current honest warning ("the top-10 count may include the pool's own vault"). Raydium and PumpSwap are derived and verified. |
 | Check Link reputation lookups | not built | Every keyless reputation API (Google Safe Browsing, urlscan) needs a key or sends the checked address to a third party. The app checks the address and its redirects instead, and says so on screen. |
-| On-chain data without the Worker | not possible | `getTokenAccountsByOwner` is not in the proxy's allowlist and the public RPCs refuse it; Jupiter's holdings endpoint is the one keyless route and it is already used. |
+| On-chain data without the Worker | working via the proxy | `getTokenAccountsByOwner` was added to the RugRadar proxy's allowlist on 4 Dec 2026, so the wallet check's RPC fallback works when Jupiter has no answer; the Worker relay stays as a second fallback. |
 | A second mint readable from a screenshot | no | Nothing to fix: the app has no camera or image input, so this never applied. |
