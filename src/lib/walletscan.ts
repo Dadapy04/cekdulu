@@ -131,6 +131,8 @@ export interface DrainReport {
   approvals: DrainApproval[];
   /** Accounts another address can close, taking their rent. */
   closable: number;
+  /** Token accounts whose approvals were not read. */
+  unverified: number;
   level: 'high' | 'medium' | 'none';
   summary: string;
 }
@@ -140,8 +142,10 @@ export interface DrainReport {
  *  This is the drain vector a rug check cannot see: an SPL "approve" lets
  *  another address move a balance without asking again, and a drainer's whole
  *  job is to get that one signature. An approval covering the whole balance,
- *  or an account someone else can close, is as bad as it gets. */
-export function drainRisk(tokens: HeldToken[]): DrainReport {
+ *  or an account someone else can close, is as bad as it gets. `unverified`
+ *  counts the accounts whose approvals could not be read: those are called
+ *  unverified, never safe. */
+export function drainRisk(tokens: HeldToken[], unverified = 0): DrainReport {
   const approvals: DrainApproval[] = tokens
     .filter((token) => token.delegate != null)
     .map((token) => ({
@@ -152,11 +156,19 @@ export function drainRisk(tokens: HeldToken[]): DrainReport {
         token.delegatedAmount == null || (token.amount > 0 && token.delegatedAmount >= token.amount),
     }));
   const closable = tokens.filter((token) => token.closable).length;
+  const unread =
+    unverified > 0
+      ? `${unverified} token account${unverified === 1 ? ' was' : 's were'} not read for approvals — unverified, not safe.`
+      : null;
 
   if (approvals.length === 0 && closable === 0) {
+    if (unread != null) {
+      return { approvals, closable, unverified, level: 'medium', summary: unread };
+    }
     return {
       approvals,
       closable,
+      unverified: 0,
       level: 'none',
       summary:
         'No approval is active on these token accounts — nothing here can move them without a new signature from you.',
@@ -181,7 +193,8 @@ export function drainRisk(tokens: HeldToken[]): DrainReport {
   return {
     approvals,
     closable,
+    unverified,
     level: whole > 0 || closable > 0 ? 'high' : 'medium',
-    summary: `${sentences.join(' · ')}. If you did not set that up yourself, it is a drain waiting to happen.`,
+    summary: `${sentences.join(' · ')}. If you did not set that up yourself, it is a drain waiting to happen.${unread != null ? ` ${unread}` : ''}`,
   };
 }

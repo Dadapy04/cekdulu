@@ -24,6 +24,19 @@ export function fmtNum(n: number | null | undefined): string {
   return n.toLocaleString('en-US');
 }
 
+/** How old a reading is, in words: "just now", "3 min ago", "2 h 1 min ago".
+ *  A stale reading is always shown with its age, never passed off as fresh. */
+export function fmtAge(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—';
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 5) return 'just now';
+  if (seconds < 60) return `${seconds} s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} h ${minutes % 60} min ago`;
+}
+
 /** Count words the way a Shorts script is counted: whitespace-separated tokens. */
 export function countWords(text: string): number {
   return text.split(/\s+/).filter((w) => w.length > 0).length;

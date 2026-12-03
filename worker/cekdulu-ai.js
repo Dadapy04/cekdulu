@@ -195,6 +195,67 @@ async function handleFetchLink(request) {
   }
 }
 
+// ---------- POST /rpc — the server-side wallet read ----------
+//
+// A browser cannot read a wallet's token accounts from a public RPC: the
+// endpoints refuse the method or the browser's CORS preflight, and the RPC
+// proxy's allowlist does not have it. A Worker has no CORS to satisfy, so this
+// relays a small allowlist with the public RPCs as a fallback. Anything
+// outside the list is refused, so this can never become an open RPC proxy.
+const RPC_ENDPOINTS = [
+  "https://solana-rpc.publicnode.com",
+  "https://api.mainnet-beta.solana.com",
+  "https://solana.drpc.org",
+];
+const RPC_METHODS = new Set([
+  "getTokenAccountsByOwner",
+  "getAccountInfo",
+  "getTokenSupply",
+  "getTokenLargestAccounts",
+]);
+
+async function handleRpc(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "CheckFirst RPC: invalid JSON body" }, 400);
+  }
+  const method = body?.method;
+  const params = body?.params;
+  if (typeof method !== "string" || !RPC_METHODS.has(method)) {
+    return json({ error: `CheckFirst RPC: method not allowed (${String(method)})` }, 400);
+  }
+  if (!Array.isArray(params)) {
+    return json({ error: "CheckFirst RPC: params must be an array" }, 400);
+  }
+  let lastError = "no endpoint answered";
+  for (const endpoint of RPC_ENDPOINTS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        signal: controller.signal,
+      });
+      lastError = `HTTP ${res.status}`;
+      if (!res.ok) continue;
+      const text = await res.text();
+      return new Response(text, {
+        status: 200,
+        headers: { "Content-Type": "application/json", ...CORS },
+      });
+    } catch (err) {
+      lastError = err?.name === "AbortError" ? "timed out after 8s" : err?.message ?? "unknown";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return json({ error: `CheckFirst RPC: ${lastError}` }, 502);
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -209,6 +270,15 @@ export default {
         return json({ error: "CheckFirst link fetch: rate limit exceeded, try again shortly" }, 429);
       }
       return handleFetchLink(request);
+    }
+    if (pathname === "/rpc") {
+      if (request.method !== "POST") {
+        return json({ error: "CheckFirst RPC: POST / { method, params }" }, 405);
+      }
+      if (rateLimited(clientIp(request))) {
+        return json({ error: "CheckFirst RPC: rate limit exceeded, try again shortly" }, 429);
+      }
+      return handleRpc(request);
     }
     if (request.method !== "POST" || pathname !== "/") {
       return json(

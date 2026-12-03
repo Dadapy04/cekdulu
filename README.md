@@ -58,9 +58,11 @@ number that could be read the wrong way.
 The link check looks for the funnel a wallet drainer needs — a "connect / claim /
 verify" step, a recovery phrase, a wallet address already filled in — and says
 in plain words how a drain works and what to do if you already connected. The
-wallet check reads the SPL approvals on every token account: an approval that
+wallet check reads the SPL approvals on the token accounts: an approval that
 can move the whole balance, or an account someone else can close, is reported as
-a drain risk with how to revoke it. A Token-2022 Permanent Delegate on a token is
+a drain risk with how to revoke it. Approvals are read for the ten largest
+tokens, and any token whose approval was not read is called **unverified**,
+never "nothing can move it". A Token-2022 Permanent Delegate on a token is
 called out as a way for a third party to move your balance.
 
 ### Share links
@@ -90,6 +92,13 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
   `getTokenLargestAccounts`, `getSignaturesForAddress`, `getTransaction`,
   `getTokenSupply`), `GET /rugcheck/<mint>`, `GET /jupiter/quote`. The API key
   is stored as a Worker secret — **there is no key in this repository**.
+- Jupiter's own holdings endpoint (`lite-api.jup.ag/ultra/v1/holdings/<wallet>`,
+  keyless and CORS-open) is the one route a browser can use to list **every
+  token a wallet holds** in one request; `getTokenAccountsByOwner` is not in the
+  proxy's allowlist and the public RPCs refuse it. It carries balances but no
+  approvals, so approvals are then read from the token accounts the answer names
+  (the ten largest) and every token whose approval was not read is reported as
+  **unverified**, never as "nothing can move it".
 - DexScreener public API (direct, CORS-open) for market/pair data.
 - Public RPC fallback `https://solana-rpc.publicnode.com` when the proxy fails.
 

@@ -28,6 +28,7 @@ import {
   type ReadOptions,
   type RugCheckInfo,
 } from './proxy';
+import { supplyFromMint } from './supply';
 import { SELL_NOT_RUN, type SellReport } from './sellquote';
 
 export type Verdict = 'Safe' | 'Caution' | 'High Risk';
@@ -351,7 +352,11 @@ export async function scanToken(input: string, options: ScanOptions = {}): Promi
   //    input is tried until one of them really is a mint.
   const { mint, data: mintData, pair } = await resolveMint(candidates, read);
 
+  // The mint answer already carries its own supply, so getTokenSupply would
+  // spend a second request on the same account. A mint entry cached before
+  // that field existed falls back to the separate read.
   const supplyRaw =
+    supplyFromMint(mintData.supplyRaw) ??
     (await getTokenSupplyRaw(mint, read)) ??
     BigInt(Math.round(mintData.supplyUi * 10 ** mintData.decimals));
 

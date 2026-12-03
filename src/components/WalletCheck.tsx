@@ -1,7 +1,7 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { extractMints } from '../lib/mintinput';
 import { probeInput, type Probe } from '../lib/probe';
-import { scanWallet, type WalletReport } from '../lib/walletcheck';
+import { scanWallet, WalletReadError, type WalletReport } from '../lib/walletcheck';
 import { fmtUsd } from '../lib/format';
 import { fmtTokens } from '../lib/sellquote';
 import { copyText } from '../lib/clipboard';
@@ -24,18 +24,51 @@ function short(address: string): string {
 /** A wallet can hold dozens of tokens; the list shows the ones worth money. */
 const HOLDING_ROWS = 20;
 
+/** The pill for the approvals: an approval that was really found, or an
+ *  unverified read — never "approval active" when none was found. Null when
+ *  the check found nothing to say. */
+function drainBadge(drain: WalletReport['drain']): { label: string; tone: string } | null {
+  if (drain.approvals.length > 0) {
+    return {
+      label: drain.level === 'high' ? 'An approval can empty it' : 'Approval active',
+      tone: drain.level === 'high' ? 'risk' : 'caution',
+    };
+  }
+  if (drain.unverified > 0) return { label: 'Approvals unverified', tone: 'caution' };
+  return null;
+}
+
+/** A token with no ticker on DexScreener comes back as "???", which is not a
+ *  name: the address stands alone instead. */
+function tickerOf(symbol: string | null | undefined): string | null {
+  return symbol != null && symbol !== '???' ? symbol : null;
+}
+
 /** Check a whole wallet: every token it holds, the largest ones scored with
  *  the same token check, and one verdict for the wallet. */
 export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: string) => void }) {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+    mint: string | null;
+  } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   const [report, setReport] = useState<WalletReport | null>(null);
+  const [copied, setCopied] = useState(false);
+  /** One short line per route that refused the wallet read, for "Why?". */
+  const [details, setDetails] = useState<string[]>([]);
   // Debounced, network-free read of the box: "no address in this text" beats
   // a failed request two seconds later.
   const [hint, setHint] = useState<Probe | null>(null);
   const [emptyHint, setEmptyHint] = useState(false);
+  // Only the newest run may write to the UI, and it can be stopped: a check
+  // that looks stuck must have a way out, not just a spinner.
+  const runId = useRef(0);
+  const ctrlRef = useRef<AbortController | null>(null);
+  const startedRef = useRef(0);
 
   useEffect(() => {
     const text = input.trim();
@@ -46,33 +79,69 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
     const timer = window.setTimeout(() => setHint(probeInput(text, 'wallet')), 250);
     return () => window.clearTimeout(timer);
   }, [input]);
-  const [copied, setCopied] = useState(false);
 
-  async function run(value: string) {
+  // A visible clock is the difference between "working" and "frozen".
+  useEffect(() => {
+    if (!busy) return;
+    const id = window.setInterval(
+      () => setElapsed(Math.round((Date.now() - startedRef.current) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(id);
+  }, [busy]);
+
+  // Switching away must not leave a check running for nobody.
+  useEffect(() => () => ctrlRef.current?.abort(), []);
+
+  async function run(value: string, fresh = false) {
     const address = extractMints(value)[0];
     if (address == null) {
       setEmptyHint(true);
       return;
     }
+    const id = runId.current + 1;
+    runId.current = id;
+    ctrlRef.current?.abort();
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
     setEmptyHint(false);
     setError(null);
+    setDetails([]);
     setReport(null);
     setCopied(false);
+    setProgress({ done: 0, total: 0, mint: null });
+    startedRef.current = Date.now();
+    setElapsed(0);
     setBusy(true);
-    setProgress({ done: 0, total: 0 });
     try {
-      const found = await scanWallet(address, (done, total) => setProgress({ done, total }));
+      const found = await scanWallet(address, {
+        signal: ctrl.signal,
+        fresh,
+        onProgress: (done, total, mint) => {
+          if (runId.current === id) setProgress({ done, total, mint });
+        },
+      });
+      if (runId.current !== id) return;
       setReport(found);
     } catch (err) {
+      if (runId.current !== id) return;
+      setDetails(err instanceof WalletReadError ? err.details : []);
       setError(
         err instanceof Error && err.message !== ''
           ? err.message
           : 'The wallet could not be read. Check the address and try again.',
       );
     } finally {
-      setBusy(false);
-      setProgress(null);
+      if (runId.current === id) {
+        setBusy(false);
+        setProgress(null);
+        ctrlRef.current = null;
+      }
     }
+  }
+
+  function stop() {
+    ctrlRef.current?.abort();
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -92,9 +161,13 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
         ? `Wallet score ${s.score}/100 · ${s.verdict}`
         : 'No holding could be scored',
       `${scored} of ${report.holdings.length} tokens scored · Safe ${s.counts.safe} · Caution ${s.counts.caution} · High risk ${s.counts.risk}`,
+      ...(report.drain.level !== 'none' ? [`Drain risk: ${report.drain.summary}`] : []),
       ...(s.worst != null
-        ? [`Weakest holding: ${s.worst.symbol ?? short(s.worst.mint)} at ${s.worst.score}/100`]
+        ? [
+            `Weakest holding: ${tickerOf(s.worst.symbol) ?? short(s.worst.mint)} at ${s.worst.score}/100`,
+          ]
         : []),
+      ...report.notes.map((note) => `Note: ${note}`),
       'Each row uses the same score model as Check Token. Not financial advice.',
     ];
     if (await copyText(lines.join('\n'))) {
@@ -103,13 +176,23 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
     }
   }
 
+  const checkingMint = progress != null ? progress.mint : null;
+  const drainPill = report != null ? drainBadge(report.drain) : null;
+  const progressLabel =
+    progress != null && progress.total > 0
+      ? `Checking holding ${Math.min(progress.done + 1, progress.total)} of ${
+          progress.total
+        }${checkingMint != null ? ` · ${short(checkingMint)}` : ''}`
+      : 'Reading the wallet';
+
   return (
     <>
       <div className="card">
         <h2>Check a Wallet</h2>
         <p className="hint">
-          Paste a Solana wallet address. Every token it holds is listed, the largest ones are
-          scored with the same token check, and the wallet gets one overall verdict.
+          Paste a Solana wallet address. Every token it holds is listed, the largest five
+          are scored with the same token check, approvals that could drain it are
+          flagged, and the wallet gets one overall verdict.
         </p>
         <label htmlFor="wallet-input">Wallet address</label>
         <input
@@ -138,13 +221,30 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
         {hint != null && hint.kind === 'no-address' && (
           <p className="warn-hint">{hint.hint}</p>
         )}
-        {error != null && <div className="error">{error}</div>}
+        {error != null && (
+          <>
+            <div className="error">{error}</div>
+            {details.length > 0 && (
+              <p className="fetch-note">Why: {details.join(' · ')}</p>
+            )}
+            <button className="btn secondary" disabled={busy} onClick={() => void run(input)}>
+              Retry
+            </button>
+          </>
+        )}
         {busy && (
-          <p className="loading" role="status">
-            {progress != null && progress.total > 0
-              ? `Checking holding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
-              : 'Reading the wallet…'}
-          </p>
+          <>
+            <p className="loading" role="status" aria-live="polite">
+              {progressLabel} · {elapsed}s
+            </p>
+            <p className="hint" style={{ margin: '6px 0 0' }}>
+              The largest five tokens are checked one at a time, so this usually takes
+              10–40 seconds.
+            </p>
+            <button className="btn secondary" onClick={stop}>
+              Stop checking
+            </button>
+          </>
         )}
       </div>
 
@@ -177,8 +277,8 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               ) : (
                 <span className="badge neutral">No token could be scored</span>
               )}
-              {report.drain.level !== 'none' && (
-                <span className="badge risk">Approvals active</span>
+              {drainPill != null && (
+                <span className={`badge ${drainPill.tone}`}>{drainPill.label}</span>
               )}
             </div>
           </div>
@@ -209,9 +309,9 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
             </p>
           ) : (
             <>
-              <span className={`badge ${report.drain.level === 'high' ? 'risk' : 'caution'}`}>
-                {report.drain.level === 'high' ? 'An approval can empty it' : 'Approval active'}
-              </span>
+              {drainPill != null && (
+                <span className={`badge ${drainPill.tone}`}>{drainPill.label}</span>
+              )}
               <p className="hint" style={{ marginBottom: 6 }}>
                 {report.drain.summary}
               </p>
@@ -229,11 +329,18 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   </span>
                 </div>
               ))}
-              <p className="warn-hint">
-                An approval is how a drainer moves funds without asking you again. Open your
-                wallet app&apos;s connected-apps or approvals list and revoke anything you do not
-                recognise — then move what is left to a new wallet.
-              </p>
+              {report.drain.approvals.length > 0 ? (
+                <p className="warn-hint">
+                  An approval is how a drainer moves funds without asking you again. Open your
+                  wallet app&apos;s connected-apps or approvals list and revoke anything you do
+                  not recognise — then move what is left to a new wallet.
+                </p>
+              ) : (
+                <p className="warn-hint">
+                  Approvals could not be read here, so this is unverified, not safe. Open your
+                  wallet app&apos;s connected-apps or approvals list and check it yourself.
+                </p>
+              )}
             </>
           )}
 
@@ -249,9 +356,15 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                 title={`Check ${holding.mint}`}
               >
                 <span>
-                  {row?.symbol ?? short(holding.mint)}
-                  <br />
-                  <span className="mono">{short(holding.mint)}</span>
+                  {tickerOf(row?.symbol) != null ? (
+                    <>
+                      {tickerOf(row?.symbol)}
+                      <br />
+                      <span className="mono">{short(holding.mint)}</span>
+                    </>
+                  ) : (
+                    <span className="mono">{short(holding.mint)}</span>
+                  )}
                 </span>
                 <span style={{ textAlign: 'right' }}>
                   {fmtTokens(holding.amount)}
@@ -266,8 +379,9 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
           {report.holdings.length > HOLDING_ROWS && (
             <p className="fetch-note">
               {report.holdings.length - HOLDING_ROWS} smaller holding
-              {report.holdings.length - HOLDING_ROWS === 1 ? ' is' : 's are'} not listed — every
-              token above is listed by what it is worth, so these are the smallest ones.
+              {report.holdings.length - HOLDING_ROWS === 1 ? ' is' : 's are'} not listed —
+              every token above is listed by what it is worth, so these are the smallest
+              ones.
             </p>
           )}
           <p className="hint" style={{ marginTop: 8 }}>
@@ -282,12 +396,24 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
           </p>
           {report.summary.worst != null && (
             <p className="warn-hint">
-              Weakest holding: {report.summary.worst.symbol ?? short(report.summary.worst.mint)} at{' '}
-              {report.summary.worst.score}/100.
+              Weakest holding:{' '}
+              {tickerOf(report.summary.worst.symbol) ?? short(report.summary.worst.mint)}{' '}
+              at {report.summary.worst.score}/100.
             </p>
           )}
-          {report.note != null && <p className="fetch-note">{report.note}</p>}
+          {report.notes.map((note) => (
+            <p className="fetch-note" key={note}>
+              {note}
+            </p>
+          ))}
           <div className="btn-row">
+            <button
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => void run(report.address, true)}
+            >
+              Check live again
+            </button>
             <button className="btn secondary" onClick={() => void copySummary()}>
               {copied ? 'Copied' : 'Copy summary'}
             </button>

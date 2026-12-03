@@ -12,8 +12,17 @@ import {
   type Quote,
   type SellReport,
 } from './sellquote';
-import { cached } from './cache';
-import { abortError, canRetry, isAbort, timeoutSignal, withBackoff } from './net';
+import { cacheGet, cachePeek, cacheSet, cached } from './cache';
+import {
+  abortError,
+  canRetry,
+  classifyFailure,
+  isAbort,
+  timeoutSignal,
+  withBackoff,
+  type FailureKind,
+} from './net';
+import { supplyFromMint } from './supply';
 
 export const PROXY_URL = 'https://rugradar-proxy.dadapy04.workers.dev';
 const PROXY_RPC = `${PROXY_URL}/rpc`;
@@ -22,6 +31,7 @@ const PROXY_RPC = `${PROXY_URL}/rpc`;
 const PUBLIC_RPCS = [
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com',
+  'https://solana.drpc.org',
 ];
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
@@ -39,18 +49,23 @@ export interface ReadOptions {
 
 /** One JSON-RPC call to one endpoint, with its own timeout. A timeout is
  *  reported as a timeout (so it is retried) and only a real cancellation is
- *  reported as an abort. */
+ *  reported as an abort.
+ *
+ *  `plain` sends the JSON with Content-Type text/plain: a browser then skips
+ *  the CORS preflight entirely, which is why a public RPC that refuses an
+ *  OPTIONS request can still answer the POST. The body is JSON either way. */
 async function rpcCall<T>(
   endpoint: string,
   method: string,
   params: unknown[],
   signal?: AbortSignal | null,
+  plain = false,
 ): Promise<T> {
   const { signal: timed, done } = timeoutSignal(10_000, signal);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': plain ? 'text/plain' : 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       signal: timed,
     });
@@ -94,26 +109,95 @@ export async function rpcProxyFirst<T>(
   throw lastError instanceof Error ? lastError : new Error('The RPC endpoints did not answer.');
 }
 
-/** Methods the Worker proxy does not allow (token accounts by owner) go
- *  straight to the public endpoints, same retry rules. */
-async function publicRpc<T>(
-  method: string,
-  params: unknown[],
-  opts: ReadOptions = {},
-): Promise<T> {
-  let lastError: unknown = null;
-  for (const endpoint of PUBLIC_RPCS) {
-    try {
-      return await withBackoff(() => rpcCall<T>(endpoint, method, params, opts.signal), {
-        attempts: 2,
-        signal: opts.signal ?? null,
-      });
-    } catch (err) {
-      lastError = err;
-      if (isAbort(err) || !canRetry(err)) throw err;
-    }
+/** The AI Worker also relays a small JSON-RPC allowlist server-side: a Worker
+ *  has no CORS to satisfy, so getTokenAccountsByOwner works there even though
+ *  a browser cannot call it on a public RPC. */
+const AI_RPC = 'https://cekdulu-ai.dadapy04.workers.dev/rpc';
+
+interface WalletEndpoint {
+  url: string;
+  /** A public endpoint gets both bodies: JSON (what an RPC expects) and
+   *  text/plain (which skips the browser's CORS preflight). A Worker route
+   *  only takes JSON. */
+  plainToo: boolean;
+}
+
+/** Where a wallet read may go, in order. The Worker routes come first: a
+ *  browser cannot read a wallet's token accounts from most public RPCs — they
+ *  refuse the method, the origin, or the preflight — while a Worker has no
+ *  CORS at all. The public endpoints are the last resort. */
+const WALLET_ENDPOINTS: WalletEndpoint[] = [
+  { url: PROXY_RPC, plainToo: false },
+  { url: AI_RPC, plainToo: false },
+  ...PUBLIC_RPCS.map((url) => ({ url, plainToo: true })),
+];
+
+async function walletAccounts(
+  owner: string,
+  programId: string,
+  opts: ReadOptions,
+  failures: string[],
+  /** Routes that refused this wallet read during one check: both token
+   *  programs read the same route, so it is not paid twice in one run. It is
+   *  never kept across runs — Retry must really try again. */
+  blocked: Set<string>,
+): Promise<WalletToken[] | null> {
+  const key = `wallet:${owner}:${programId}`;
+  if (opts.fresh !== true) {
+    const hit = cacheGet<WalletToken[]>(key, CACHE_TTL_MS);
+    if (hit != null) return hit;
   }
-  throw lastError instanceof Error ? lastError : new Error('The public RPCs did not answer.');
+  for (const endpoint of WALLET_ENDPOINTS) {
+    if (blocked.has(endpoint.url)) continue;
+    const variants = endpoint.plainToo ? [false, true] : [false];
+    let refused = true;
+    for (const plain of variants) {
+      try {
+        const res = await withBackoff(
+          () =>
+            rpcCall<{ value?: unknown[] }>(
+              endpoint.url,
+              'getTokenAccountsByOwner',
+              [owner, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+              opts.signal,
+              plain,
+            ),
+          { attempts: 1, signal: opts.signal ?? null },
+        );
+        const tokens = parseWalletAccounts(res?.value ?? []);
+        cacheSet(key, tokens);
+        return tokens;
+      } catch (err) {
+        if (isAbort(err)) return null;
+        const kind = classifyFailure(err);
+        if (kind !== 'client') refused = false;
+        const suffix = endpoint.plainToo && plain ? ' (text/plain body)' : '';
+        failures.push(`${hostOf(endpoint.url)}: ${reasonText(err, kind)}${suffix}`);
+        // A preflight rejection is not the endpoint's own answer: the plain
+        // body still gets its turn.
+      }
+    }
+    if (refused) blocked.add(endpoint.url);
+  }
+  return null;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+function reasonText(err: unknown, kind: FailureKind): string {
+  const msg = err instanceof Error ? err.message : '';
+  if (kind === 'client') return msg !== '' ? msg : 'refused the request';
+  if (kind === 'rate-limit') return 'rate-limited (429)';
+  if (kind === 'timeout') return 'timed out';
+  if (kind === 'network') return 'blocked by the browser (no CORS)';
+  if (kind === 'server') return msg !== '' ? msg : 'server error';
+  return msg !== '' ? msg : 'did not answer';
 }
 
 /** A cached JSON-RPC read: the same call repeats only after the TTL. */
@@ -138,6 +222,10 @@ async function rpcRead<T>(
 export interface MintInfo {
   decimals: number;
   supplyUi: number;
+  /** The mint's own supply in base units, as getTokenSupply would answer it.
+   *  It is the same account field, so a second read is never needed — which
+   *  is one fewer request on a public RPC. Empty when unreadable. */
+  supplyRaw: string;
   mintAuthorityRevoked: boolean;
   freezeAuthorityRevoked: boolean;
   /** The wallet that may still mint, when the authority is active. The
@@ -182,9 +270,11 @@ export async function readMint(mint: string, opts: ReadOptions = {}): Promise<Mi
   if (info?.decimals == null || info?.supply == null) {
     throw new Error('This address exists, but it is not a token mint.');
   }
+  const supplyRaw = supplyFromMint(info.supply);
   return {
     decimals: info.decimals,
     supplyUi: Number(info.supply) / 10 ** info.decimals,
+    supplyRaw: supplyRaw != null ? supplyRaw.toString() : '',
     mintAuthorityRevoked: info.mintAuthority == null,
     freezeAuthorityRevoked: info.freezeAuthority == null,
     mintAuthority: info.mintAuthority ?? null,
@@ -657,82 +747,351 @@ export interface WalletToken {
   delegatedAmount: number | null;
   /** True when another address can close the account and take its rent. */
   closable: boolean;
+  /** The token accounts behind this token, for the approval reads. */
+  accounts: string[];
+}
+
+/** A wallet's token accounts, the approvals read for them, and what could not
+ *  be read. */
+export interface WalletTokensRead {
+  tokens: WalletToken[];
+  /** How old the holdings list is when the live read failed, else null. */
+  staleAgeMs: number | null;
+  /** One short line per route that refused the wallet read, for "Why?". */
+  failures: string[];
+  /** True when nothing answered and nothing was remembered. */
+  failed: boolean;
+  /** How many tokens got their approvals read, and how many did not. */
+  approvals: { read: number; unverified: number };
 }
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
+/** A wallet's holdings, plus what could not be read. */
+export interface WalletTokensRead {
+  tokens: WalletToken[];
+  /** How old the holdings list is when the live read failed, else null. */
+  staleAgeMs: number | null;
+  /** One short line per route that refused the wallet read, for "Why?". */
+  failures: string[];
+  /** True when nothing answered and nothing was remembered. */
+  failed: boolean;
+}
+
+/** A holdings list this old still beats "cannot check" — as long as the card
+ *  says how old it is, so a balance that moved since is visible. */
+const STALE_TTL_MS = 10 * 60_000;
+
+function mergeToken(map: Map<string, WalletToken>, token: WalletToken): void {
+  const existing = map.get(token.mint);
+  if (existing == null) {
+    map.set(token.mint, { ...token, accounts: [...token.accounts] });
+    return;
+  }
+  existing.amount += token.amount;
+  if (existing.delegate == null && token.delegate != null) {
+    existing.delegate = token.delegate;
+    existing.delegatedAmount = token.delegatedAmount;
+  }
+  existing.closable = existing.closable || token.closable;
+  for (const account of token.accounts) {
+    if (!existing.accounts.includes(account)) existing.accounts.push(account);
+  }
+}
+
+/** One token account, as a token with its approval. Null when the entry does
+ *  not carry a balance (a zero balance is not a holding, and a delegate on an
+ *  empty account cannot move anything). */
+function parseWalletAccount(entry: unknown): WalletToken | null {
+  const accountAddress = (entry as { pubkey?: string })?.pubkey;
+  const info = (
+    entry as {
+      account?: {
+        data?: {
+          parsed?: {
+            info?: {
+              mint?: string;
+              owner?: string;
+              delegate?: string;
+              closeAuthority?: string;
+              tokenAmount?: { amount?: string; decimals?: number };
+              delegatedAmount?: { amount?: string };
+            };
+          };
+        };
+      };
+    }
+  )?.account?.data?.parsed?.info;
+  const mint = info?.mint;
+  const raw = info?.tokenAmount?.amount;
+  const decimals = info?.tokenAmount?.decimals;
+  if (typeof mint !== 'string' || typeof raw !== 'string') return null;
+  if (typeof decimals !== 'number' || !/^[0-9]+$/.test(raw)) return null;
+  const amount = Number(raw) / 10 ** decimals;
+  if (!(amount > 0)) return null;
+
+  const delegate = typeof info?.delegate === 'string' ? info.delegate : null;
+  const delegatedRaw = info?.delegatedAmount?.amount;
+  const delegatedAmount =
+    typeof delegatedRaw === 'string' && /^[0-9]+$/.test(delegatedRaw)
+      ? Number(delegatedRaw) / 10 ** decimals
+      : null;
+  const closeAuthority = typeof info?.closeAuthority === 'string' ? info.closeAuthority : null;
+  const accountOwner = typeof info?.owner === 'string' ? info.owner : null;
+  const closable = closeAuthority != null && closeAuthority !== accountOwner;
+  const accounts = typeof accountAddress === 'string' ? [accountAddress] : [];
+  return { mint, amount, delegate, delegatedAmount, closable, accounts };
+}
+
+function parseWalletAccounts(entries: unknown[]): WalletToken[] {
+  const merged = new Map<string, WalletToken>();
+  for (const entry of entries) {
+    const token = parseWalletAccount(entry);
+    if (token != null) mergeToken(merged, token);
+  }
+  return [...merged.values()];
+}
+
+// ---------- Jupiter holdings: the route a browser can actually call ----------
+//
+// getTokenAccountsByOwner has no route a browser can use today: the RPC proxy's
+// allowlist does not have it, the AI Worker relay needs a redeploy, and every
+// public RPC refuses the method or the origin. Jupiter's own holdings endpoint
+// is keyless and made for a browser, and it answers a whole wallet in one
+// request. It carries the token accounts and balances but no approvals, so the
+// approvals are read afterwards for the largest ones and everything else is
+// reported as unverified — never as "nothing can move them".
+
+const JUPITER_HOLDINGS = [
+  'https://lite-api.jup.ag/ultra/v1/holdings/',
+  'https://api.jup.ag/ultra/v1/holdings/',
+];
+
+/** How many token accounts get their approvals read. Each one is a read, and
+ *  a wallet can hold dozens, so the largest are read and the rest are said to
+ *  be unverified. */
+export const APPROVAL_LIMIT = 10;
+
+interface JupiterHoldingEntry {
+  account?: string;
+  amount?: string;
+  decimals?: number;
+}
+
+function parseJupiterHolding(mint: string, entry: JupiterHoldingEntry): WalletToken | null {
+  const raw = entry.amount;
+  const decimals = entry.decimals;
+  if (typeof raw !== 'string' || typeof decimals !== 'number') return null;
+  const amount = Number(raw) / 10 ** decimals;
+  if (!(amount > 0)) return null;
+  const account = typeof entry.account === 'string' ? entry.account : null;
+  return {
+    mint,
+    amount,
+    delegate: null,
+    delegatedAmount: null,
+    closable: false,
+    accounts: account != null ? [account] : [],
+  };
+}
+
+async function jupiterHoldings(
+  owner: string,
+  opts: ReadOptions,
+  failures: string[],
+): Promise<WalletToken[] | null> {
+  const key = `wallet:${owner}:jupiter`;
+  if (opts.fresh !== true) {
+    const hit = cacheGet<WalletToken[]>(key, CACHE_TTL_MS);
+    if (hit != null) return hit;
+  }
+  for (const base of JUPITER_HOLDINGS) {
+    const { signal: timed, done } = timeoutSignal(12_000, opts.signal ?? null);
+    try {
+      const res = await fetch(base + owner, {
+        headers: { Accept: 'application/json' },
+        signal: timed,
+      });
+      if (!res.ok) {
+        failures.push(`${hostOf(base)}: RPC HTTP ${res.status}`);
+        continue;
+      }
+      const json = (await res.json()) as { tokens?: Record<string, unknown> };
+      if (json?.tokens == null || typeof json.tokens !== 'object') {
+        failures.push(`${hostOf(base)}: no holdings in the answer`);
+        continue;
+      }
+      const merged = new Map<string, WalletToken>();
+      for (const [mint, entries] of Object.entries(json.tokens)) {
+        if (!Array.isArray(entries)) continue;
+        for (const entry of entries as JupiterHoldingEntry[]) {
+          const token = parseJupiterHolding(mint, entry);
+          if (token != null) mergeToken(merged, token);
+        }
+      }
+      // An answer with no token at all is a real answer: the wallet is empty.
+      const list = [...merged.values()];
+      cacheSet(key, list);
+      return list;
+    } catch (err) {
+      if (isAbort(err)) {
+        if (opts.signal?.aborted === true) return null;
+        failures.push(`${hostOf(base)}: timed out`);
+      } else {
+        failures.push(`${hostOf(base)}: ${reasonText(err, classifyFailure(err))}`);
+      }
+    } finally {
+      done();
+    }
+  }
+  return null;
+}
+
+/** The approvals on one token account, as jsonParsed answers them. */
+async function readApproval(
+  address: string,
+  opts: ReadOptions,
+): Promise<{ delegate: string | null; delegatedAmount: number | null; closable: boolean } | null> {
+  try {
+    const res = await rpcRead<JsonParsedAccount>(
+      'getAccountInfo',
+      [address, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+      `acct-json:${address}`,
+      opts,
+    );
+    const data = res.value?.data;
+    if (data == null || Array.isArray(data)) return null;
+    const info = data.parsed.info as {
+      owner?: string;
+      delegate?: string;
+      closeAuthority?: string;
+      tokenAmount?: { decimals?: number };
+      delegatedAmount?: { amount?: string };
+    };
+    const decimals = info.tokenAmount?.decimals;
+    const raw = info.delegatedAmount?.amount;
+    const delegate = typeof info.delegate === 'string' ? info.delegate : null;
+    const delegatedAmount =
+      delegate != null &&
+      typeof raw === 'string' &&
+      typeof decimals === 'number' &&
+      /^[0-9]+$/.test(raw)
+        ? Number(raw) / 10 ** decimals
+        : null;
+    const closeAuthority = typeof info.closeAuthority === 'string' ? info.closeAuthority : null;
+    const accountOwner = typeof info.owner === 'string' ? info.owner : null;
+    return {
+      delegate,
+      delegatedAmount,
+      closable: closeAuthority != null && closeAuthority !== accountOwner,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Read the approvals for the largest tokens. Returns how many tokens got
+ *  theirs read, and how many did not — an unread approval is unverified. */
+async function readApprovals(
+  tokens: WalletToken[],
+  opts: ReadOptions,
+): Promise<{ read: number; unverified: number }> {
+  let read = 0;
+  let unverified = 0;
+  let budget = APPROVAL_LIMIT;
+  for (const token of tokens) {
+    let checked = false;
+    for (const account of token.accounts) {
+      if (budget <= 0) break;
+      budget -= 1;
+      const approval = await readApproval(account, opts);
+      if (approval == null) continue;
+      checked = true;
+      if (approval.delegate != null) {
+        token.delegate = approval.delegate;
+        token.delegatedAmount = approval.delegatedAmount;
+      }
+      token.closable = token.closable || approval.closable;
+    }
+    if (checked) read += 1;
+    else unverified += 1;
+  }
+  return { read, unverified };
+}
+
 /** Every token a wallet holds with a non-zero balance, with any approval a
- *  drainer could use. getTokenAccountsByOwner is not one of the methods the
- *  project's Worker proxy allows, so this reads the public RPC directly. Null
- *  when no read answered, so the caller says so instead of showing nothing. */
-export async function getWalletTokens(owner: string): Promise<WalletToken[] | null> {
+ *  drainer could use. Jupiter's holdings endpoint answers the list; the RPC
+ *  routes are the fallback, and the last reading (with its age) is used when
+ *  nothing answers, rather than failing the whole check. */
+export async function getWalletTokens(
+  owner: string,
+  opts: ReadOptions = {},
+): Promise<WalletTokensRead> {
+  const failures: string[] = [];
+  const viaJupiter = await jupiterHoldings(owner, opts, failures);
+  if (viaJupiter != null) {
+    const approvals = await readApprovals(viaJupiter, opts);
+    return { tokens: viaJupiter, staleAgeMs: null, failures, failed: false, approvals };
+  }
+
+  const blocked = new Set<string>();
   const merged = new Map<string, WalletToken>();
   let answered = false;
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
-    try {
-      const res = await publicRpc<{ value?: unknown[] }>('getTokenAccountsByOwner', [
-        owner,
-        { programId },
-        { encoding: 'jsonParsed', commitment: 'confirmed' },
-      ]);
-      answered = true;
-      for (const entry of res?.value ?? []) {
-        const info = (
-          entry as {
-            account?: {
-              data?: {
-                parsed?: {
-                  info?: {
-                    mint?: string;
-                    owner?: string;
-                    delegate?: string;
-                    closeAuthority?: string;
-                    tokenAmount?: { amount?: string; decimals?: number };
-                    delegatedAmount?: { amount?: string };
-                  };
-                };
-              };
-            };
-          }
-        )?.account?.data?.parsed?.info;
-        const mint = info?.mint;
-        const raw = info?.tokenAmount?.amount;
-        const decimals = info?.tokenAmount?.decimals;
-        if (typeof mint !== 'string' || typeof raw !== 'string') continue;
-        if (typeof decimals !== 'number' || !/^[0-9]+$/.test(raw)) continue;
-        const amount = Number(raw) / 10 ** decimals;
-        if (!(amount > 0)) continue;
-
-        const delegate = typeof info?.delegate === 'string' ? info.delegate : null;
-        const delegatedRaw = info?.delegatedAmount?.amount;
-        const delegatedAmount =
-          typeof delegatedRaw === 'string' && /^[0-9]+$/.test(delegatedRaw)
-            ? Number(delegatedRaw) / 10 ** decimals
-            : null;
-        const closeAuthority =
-          typeof info?.closeAuthority === 'string' ? info.closeAuthority : null;
-        const accountOwner = typeof info?.owner === 'string' ? info.owner : null;
-        const closable = closeAuthority != null && closeAuthority !== accountOwner;
-
-        const existing = merged.get(mint);
-        if (existing == null) {
-          merged.set(mint, { mint, amount, delegate, delegatedAmount, closable });
-        } else {
-          existing.amount += amount;
-          if (existing.delegate == null && delegate != null) {
-            existing.delegate = delegate;
-            existing.delegatedAmount = delegatedAmount;
-          }
-          existing.closable = existing.closable || closable;
-        }
-      }
-    } catch {
-      // Keep going: the other token program may still answer.
-    }
+    const tokens = await walletAccounts(owner, programId, opts, failures, blocked);
+    if (tokens == null) continue;
+    answered = true;
+    for (const token of tokens) mergeToken(merged, token);
   }
-  if (!answered) return null;
-  return [...merged.values()];
+  if (answered) {
+    const tokens = [...merged.values()];
+    // An RPC answer already carries each account's approvals.
+    return {
+      tokens,
+      staleAgeMs: null,
+      failures,
+      failed: false,
+      approvals: { read: tokens.length, unverified: 0 },
+    };
+  }
+  // A stop must never be answered from an old list: the user asked to stop.
+  if (opts.signal?.aborted === true) {
+    return {
+      tokens: [],
+      staleAgeMs: null,
+      failures,
+      failed: true,
+      approvals: { read: 0, unverified: 0 },
+    };
+  }
+
+  // The live read failed. The last reading is still this wallet's holdings, as
+  // long as the card says how old that reading is.
+  let oldest: number | null = null;
+  const stale = new Map<string, WalletToken>();
+  for (const key of [`wallet:${owner}:jupiter`, `wallet:${owner}:${TOKEN_PROGRAM}`, `wallet:${owner}:${TOKEN_2022_PROGRAM}`]) {
+    const peek = cachePeek<WalletToken[]>(key, STALE_TTL_MS);
+    if (peek == null) continue;
+    if (oldest == null || peek.ageMs > oldest) oldest = peek.ageMs;
+    for (const token of peek.value) mergeToken(stale, token);
+  }
+  if (stale.size > 0) {
+    return {
+      tokens: [...stale.values()],
+      staleAgeMs: oldest,
+      failures,
+      failed: false,
+      approvals: { read: 0, unverified: stale.size },
+    };
+  }
+  return {
+    tokens: [],
+    staleAgeMs: null,
+    failures,
+    failed: true,
+    approvals: { read: 0, unverified: 0 },
+  };
 }
 
 /** Latest USD price for a batch of mints, in one DexScreener request.

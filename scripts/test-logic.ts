@@ -10,7 +10,7 @@
 import { checkLink, type LinkCheck } from '../src/lib/linkcheck';
 import { applyEvidence, hostOf, verdictAtLeast, type LinkEvidence } from '../src/lib/linkevidence';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
-import { countWords, fmtPct, fmtUsd } from '../src/lib/format';
+import { countWords, fmtAge, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
@@ -18,6 +18,7 @@ import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
 import {
   assessSell,
+  fmtTokens,
   fmtUsdFine,
   parseQuote,
   readImpactPct,
@@ -35,7 +36,8 @@ import {
   type ScoredHolding,
 } from '../src/lib/walletscan';
 import { abortError, canRetry, classifyFailure } from '../src/lib/net';
-import { cacheClear, cacheGet, cacheSet } from '../src/lib/cache';
+import { cacheClear, cacheGet, cachePeek, cacheSet } from '../src/lib/cache';
+import { supplyFromMint } from '../src/lib/supply';
 import { probeInput } from '../src/lib/probe';
 import { templateExplainToken } from '../src/lib/ai';
 import {
@@ -1139,6 +1141,12 @@ check('a whole dollar reads as a dollar', fmtUsdFine(1) === '$1.00', fmtUsdFine(
 check('a round trip keeps two decimals', fmtUsdFine(0.99) === '$0.99', fmtUsdFine(0.99));
 check('a tiny value keeps its digits', fmtUsdFine(0.9871) === '$0.9871', fmtUsdFine(0.9871));
 check('an unknown amount stays a dash', fmtUsdFine(null) === '—');
+// A wallet can hold billions of a meme token: "13500000000.00M" read as
+// thirteen billion million, so the unit has to follow the size.
+check('billions read in B', fmtTokens(13_500_000_000) === '13.50B', fmtTokens(13_500_000_000));
+check('millions read in M', fmtTokens(2_500_000) === '2.50M', fmtTokens(2_500_000));
+check('thousands keep separators', fmtTokens(9_500.84) === '9,500.84', fmtTokens(9_500.84));
+check('a sub-unit balance keeps its digits', fmtTokens(0.0001234) === '0.000123', fmtTokens(0.0001234));
 
 const calmScan = {
   sell: {
@@ -1332,6 +1340,20 @@ check(
   closableAccount.summary,
 );
 
+// The holdings endpoint carries no approvals, so some are read afterwards. A
+// token whose approval was not read is unverified — never "nothing can move it".
+const unreadApproval = drainRisk(
+  [{ mint: 'A', amount: 1, delegate: null, delegatedAmount: null, closable: false }],
+  3,
+);
+check(
+  'an unread approval is unverified, never safe',
+  unreadApproval.level === 'medium' &&
+    unreadApproval.unverified === 3 &&
+    /unverified/i.test(unreadApproval.summary),
+  unreadApproval.summary,
+);
+
 // ---------- Retry policy, cache and input probe ----------
 
 check(
@@ -1368,7 +1390,34 @@ cacheClear();
 cacheSet('self-test', { v: 1 });
 check('a cached read comes back', cacheGet<{ v: number }>('self-test', 60_000)?.v === 1);
 check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
+check(
+  'a stale read comes back with its age',
+  (() => {
+    const peek = cachePeek<{ v: number }>('self-test', 60_000);
+    return peek?.value.v === 1 && peek.ageMs >= 0;
+  })(),
+);
+// A failed live read may use the last reading, but only while it is recent:
+// an old reading is not passed off as today's holdings.
+check('a read past the stale window is not reused', cachePeek('self-test', -1) === null);
 cacheClear();
+
+// The supply is read off the mint answer instead of a second request.
+check('the mint supply becomes base units', supplyFromMint('1000000') === 1_000_000n);
+check(
+  'an unreadable supply is null, never zero',
+  supplyFromMint('') === null &&
+    supplyFromMint('abc') === null &&
+    supplyFromMint(-1) === null &&
+    supplyFromMint(null) === null &&
+    supplyFromMint(1.5) === null,
+);
+check('a numeric supply is accepted too', supplyFromMint(42) === 42n, String(supplyFromMint(42)));
+
+check('an age under five seconds is "just now"', fmtAge(1200) === 'just now', fmtAge(1200));
+check('an age in minutes reads in minutes', fmtAge(90_000) === '1 min ago', fmtAge(90_000));
+check('an age in hours keeps the minutes', fmtAge(3_660_000) === '1 h 1 min ago', fmtAge(3_660_000));
+check('an unknown age stays a dash', fmtAge(null) === '—');
 
 check('a mint is recognised while typing', probeInput(BONK_MINT, 'token').kind === 'address');
 check('an empty box says what to paste', probeInput('   ', 'token').kind === 'empty');

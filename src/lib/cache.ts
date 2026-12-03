@@ -77,6 +77,34 @@ export function cacheDrop(key: string): void {
   }
 }
 
+/**
+ * A stale entry, with its age, for when a live read fails: the check can still
+ * run on the last reading and say how old it is. Null when nothing was stored,
+ * or when the entry is older than `maxAgeMs` — an old reading is never passed
+ * off as a fresh one.
+ */
+export function cachePeek<T>(key: string, maxAgeMs: number): { value: T; ageMs: number } | null {
+  const now = Date.now();
+  const local = memory.get(key);
+  if (local != null) {
+    const ageMs = now - local.at;
+    return ageMs <= maxAgeMs ? { value: local.value as T, ageMs } : null;
+  }
+  const store = storage();
+  if (store == null) return null;
+  try {
+    const raw = store.getItem(PREFIX + key);
+    if (raw == null) return null;
+    const parsed = JSON.parse(raw) as { at?: number; value?: unknown };
+    if (typeof parsed.at !== 'number') return null;
+    const ageMs = now - parsed.at;
+    if (ageMs > maxAgeMs) return null;
+    return { value: (parsed.value ?? null) as T, ageMs };
+  } catch {
+    return null;
+  }
+}
+
 /** Drop every entry this app wrote. Used by the offline self-test. */
 export function cacheClear(): void {
   memory.clear();
