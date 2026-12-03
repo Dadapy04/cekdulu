@@ -160,11 +160,18 @@ for a third party to move your tokens.
   when one is published), and anything unreadable says "lock unverified"
   instead. A locker's percentage is reported, never trusted as proof.
 - **The whole wallet, not just one token.** Paste a wallet address and every
-  token it holds is listed, the largest five scored one at a time with the same
-  token check (minus the sell test and RugCheck, which score nothing), and the wallet gets one verdict — weighted by what each holding
-  is worth when prices are known, a plain average otherwise. A holding that
-  could not be scored is counted as unscored, never as safe. Tapping any
-  holding runs the full token check on it.
+  token it holds is listed in one request from Jupiter's own holdings endpoint
+  (keyless and open to a browser — the RPC method a wallet read needs is not in
+  the proxy's allowlist and the public RPCs refuse it), the largest five scored
+  one at a time with the same token check (minus the sell test and RugCheck,
+  which score nothing), and the wallet gets one verdict — weighted by what each
+  holding is worth when prices are known, a plain average otherwise. A holding
+  that could not be scored is counted as unscored, never as safe. Tapping any
+  holding runs the full token check on it. The check can be stopped or runs out
+  of time after 45 s, and either way it keeps what it read and says so.
+  Approvals are read from the token accounts Jupiter names (the largest first),
+  and every token whose approval was not read is called **unverified**, never
+  "nothing can move it".
 - **Every AI sentence is audited.** The explanation is written from a data
   block of the exact figures the check produced — score, top-10 share, the
   largest holder, LP lock, mint and freeze state, the sell test — every number

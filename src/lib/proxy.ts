@@ -868,10 +868,13 @@ const JUPITER_HOLDINGS = [
   'https://api.jup.ag/ultra/v1/holdings/',
 ];
 
-/** How many token accounts get their approvals read. Each one is a read, and
- *  a wallet can hold dozens, so the largest are read and the rest are said to
- *  be unverified. */
-export const APPROVAL_LIMIT = 10;
+/** How many token accounts get their approvals read: a wallet usually holds
+ *  well under this, so most wallets are covered completely, and the rest are
+ *  said to be unverified instead of being called safe. */
+export const APPROVAL_LIMIT = 25;
+/** How many approval reads are in flight at once: four keeps a public RPC happy
+ *  while still finishing a wallet in a couple of seconds. */
+const APPROVAL_CONCURRENCY = 4;
 
 interface JupiterHoldingEntry {
   account?: string;
@@ -1005,33 +1008,42 @@ async function readApproval(
   }
 }
 
-/** Read the approvals for the largest tokens. Returns how many tokens got
- *  theirs read, and how many did not — an unread approval is unverified. */
+/** Read the approvals for the largest tokens, four at a time. Returns how many
+ *  tokens got theirs read, and how many did not — an unread approval is
+ *  unverified, never "nothing can move it". */
 async function readApprovals(
   tokens: WalletToken[],
   opts: ReadOptions,
 ): Promise<{ read: number; unverified: number }> {
-  let read = 0;
-  let unverified = 0;
-  let budget = APPROVAL_LIMIT;
+  const pending: { token: WalletToken; account: string }[] = [];
   for (const token of tokens) {
-    let checked = false;
     for (const account of token.accounts) {
-      if (budget <= 0) break;
-      budget -= 1;
-      const approval = await readApproval(account, opts);
-      if (approval == null) continue;
-      checked = true;
-      if (approval.delegate != null) {
-        token.delegate = approval.delegate;
-        token.delegatedAmount = approval.delegatedAmount;
-      }
-      token.closable = token.closable || approval.closable;
+      if (pending.length >= APPROVAL_LIMIT) break;
+      pending.push({ token, account });
     }
-    if (checked) read += 1;
-    else unverified += 1;
+    if (pending.length >= APPROVAL_LIMIT) break;
   }
-  return { read, unverified };
+  const readTokens = new Set<WalletToken>();
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < pending.length) {
+      const item = pending[next];
+      next += 1;
+      const approval = await readApproval(item.account, opts);
+      if (approval == null) continue;
+      readTokens.add(item.token);
+      if (approval.delegate != null) {
+        item.token.delegate = approval.delegate;
+        item.token.delegatedAmount = approval.delegatedAmount;
+      }
+      item.token.closable = item.token.closable || approval.closable;
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(APPROVAL_CONCURRENCY, pending.length) }, lane),
+  );
+  const read = tokens.filter((token) => readTokens.has(token)).length;
+  return { read, unverified: tokens.length - read };
 }
 
 /** Every token a wallet holds with a non-zero balance, with any approval a

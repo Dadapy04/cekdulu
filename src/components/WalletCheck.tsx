@@ -180,7 +180,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   const drainPill = report != null ? drainBadge(report.drain) : null;
   const progressLabel =
     progress != null && progress.total > 0
-      ? `Checking holding ${Math.min(progress.done + 1, progress.total)} of ${
+      ? `Checking the largest holding ${Math.min(progress.done + 1, progress.total)} of ${
           progress.total
         }${checkingMint != null ? ` · ${short(checkingMint)}` : ''}`
       : 'Reading the wallet';

@@ -1395,7 +1395,8 @@ check(
 cacheClear();
 cacheSet('self-test', { v: 1 });
 check('a cached read comes back', cacheGet<{ v: number }>('self-test', 60_000)?.v === 1);
-check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
+// A failed live read may use the last reading, but only while it is recent:
+// an old reading is not passed off as today's holdings.
 check(
   'a stale read comes back with its age',
   (() => {
@@ -1403,9 +1404,8 @@ check(
     return peek?.value.v === 1 && peek.ageMs >= 0;
   })(),
 );
-// A failed live read may use the last reading, but only while it is recent:
-// an old reading is not passed off as today's holdings.
 check('a read past the stale window is not reused', cachePeek('self-test', -1) === null);
+check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
 cacheClear();
 
 // The supply is read off the mint answer instead of a second request.

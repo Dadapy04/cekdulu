@@ -60,10 +60,11 @@ verify" step, a recovery phrase, a wallet address already filled in — and says
 in plain words how a drain works and what to do if you already connected. The
 wallet check reads the SPL approvals on the token accounts: an approval that
 can move the whole balance, or an account someone else can close, is reported as
-a drain risk with how to revoke it. Approvals are read for the ten largest
-tokens, and any token whose approval was not read is called **unverified**,
-never "nothing can move it". A Token-2022 Permanent Delegate on a token is
-called out as a way for a third party to move your balance.
+a drain risk with how to revoke it. Approvals are read for up to 25 token
+accounts, four at a time (the largest first), and any token whose approval was
+not read is called **unverified**, never "nothing can move it". A Token-2022
+Permanent Delegate on a token is called out as a way for a third party to move
+your balance.
 
 ### Share links
 
