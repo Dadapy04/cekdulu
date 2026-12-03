@@ -1013,22 +1013,48 @@ async function readApprovalsBatch(
   }
 }
 
-/** Read the approvals for every token account Jupiter named, up to 200, in
- *  batches of 100. Returns how many tokens got theirs read, and how many did
- *  not — an unread approval is unverified, never "nothing can move it". */
+/** Every token account the wallet owns, keyed by its address, with the approval
+ *  it carries. One `getTokenAccountsByOwner` per token program answers all of
+ *  them at once (jsonParsed carries delegate, delegated amount and close
+ *  authority), so a wallet holding 95 tokens is covered by two requests — and
+ *  the answer is the same cached read the fallback list already uses, so this
+ *  never pays twice. Null when no route answered. */
+async function approvalIndex(
+  owner: string,
+  opts: ReadOptions,
+): Promise<Map<string, ApprovalRead> | null> {
+  const index = new Map<string, ApprovalRead>();
+  const failures: string[] = [];
+  const blocked = new Set<string>();
+  let answered = false;
+  for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
+    const tokens = await walletAccounts(owner, programId, opts, failures, blocked);
+    if (tokens == null) continue;
+    answered = true;
+    for (const token of tokens) {
+      const approval: ApprovalRead = {
+        delegate: token.delegate,
+        delegatedAmount: token.delegatedAmount,
+        closable: token.closable,
+      };
+      for (const account of token.accounts) index.set(account, approval);
+    }
+  }
+  return answered ? index : null;
+}
+
+/** Read the approvals for every token account Jupiter named. Returns how many
+ *  tokens got theirs read, and how many did not — an unread approval is
+ *  unverified, never "nothing can move it".
+ *
+ *  Three layers, cheapest first: the whole wallet in one or two requests, then
+ *  `getMultipleAccounts` 100 accounts at a time, then one read per account for
+ *  the largest few. Whatever none of them reached is counted as unverified. */
 async function readApprovals(
   tokens: WalletToken[],
+  owner: string,
   opts: ReadOptions,
 ): Promise<{ read: number; unverified: number }> {
-  const pending: { token: WalletToken; account: string }[] = [];
-  for (const token of tokens) {
-    for (const account of token.accounts) {
-      if (pending.length >= APPROVAL_TOTAL) break;
-      pending.push({ token, account });
-    }
-    if (pending.length >= APPROVAL_TOTAL) break;
-  }
-
   const readTokens = new Set<WalletToken>();
   const apply = (token: WalletToken, approval: ApprovalRead): void => {
     readTokens.add(token);
@@ -1039,42 +1065,65 @@ async function readApprovals(
     token.closable = token.closable || approval.closable;
   };
 
-  // One request per 100 accounts, so a wallet holding 95 tokens is covered
-  // completely instead of only its largest 25.
-  let batched = true;
-  for (let start = 0; start < pending.length; start += APPROVAL_BATCH) {
-    const slice = pending.slice(start, start + APPROVAL_BATCH);
+  const wholeWallet = await approvalIndex(owner, opts);
+  if (wholeWallet != null) {
+    for (const token of tokens) {
+      for (const account of token.accounts) {
+        const approval = wholeWallet.get(account);
+        if (approval != null) {
+          apply(token, approval);
+          break;
+        }
+      }
+    }
+  }
+
+  const missing = (): { token: WalletToken; account: string }[] => {
+    const out: { token: WalletToken; account: string }[] = [];
+    for (const token of tokens) {
+      if (readTokens.has(token)) continue;
+      for (const account of token.accounts) {
+        if (out.length >= APPROVAL_TOTAL) return out;
+        out.push({ token, account });
+      }
+    }
+    return out;
+  };
+
+  // Accounts the whole-wallet read did not name: 100 per request.
+  const batch = missing();
+  for (let start = 0; start < batch.length; start += APPROVAL_BATCH) {
+    const slice = batch.slice(start, start + APPROVAL_BATCH);
     const answers = await readApprovalsBatch(
       slice.map((item) => item.account),
       opts,
     );
-    if (answers == null) {
-      batched = false;
-      break;
-    }
+    if (answers == null) break;
     slice.forEach((item, index) => {
       const approval = answers[index];
       if (approval != null) apply(item.token, approval);
     });
   }
 
-  if (!batched) {
-    // The batch method is not available yet (the Worker needs the redeploy):
-    // fall back to one read per account, the largest first, capped honestly.
-    const queue = pending.slice(0, APPROVAL_LIMIT);
-    let next = 0;
-    const lane = async (): Promise<void> => {
-      while (next < queue.length) {
-        const item = queue[next];
-        next += 1;
-        const approval = await readApproval(item.account, opts);
-        if (approval != null) apply(item.token, approval);
-      }
-    };
-    await Promise.all(
-      Array.from({ length: Math.min(APPROVAL_CONCURRENCY, queue.length) }, lane),
-    );
+  // Whatever is still missing: one read per account, the largest first,
+  // capped honestly at APPROVAL_LIMIT.
+  const queue: { token: WalletToken; account: string }[] = [];
+  for (const item of missing()) {
+    if (queue.length >= APPROVAL_LIMIT) break;
+    queue.push(item);
   }
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < queue.length) {
+      const item = queue[next];
+      next += 1;
+      const approval = await readApproval(item.account, opts);
+      if (approval != null) apply(item.token, approval);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(APPROVAL_CONCURRENCY, queue.length) }, lane),
+  );
 
   const read = tokens.filter((token) => readTokens.has(token)).length;
   return { read, unverified: tokens.length - read };
@@ -1091,7 +1140,7 @@ export async function getWalletTokens(
   const failures: string[] = [];
   const viaJupiter = await jupiterHoldings(owner, opts, failures);
   if (viaJupiter != null) {
-    const approvals = await readApprovals(viaJupiter, opts);
+    const approvals = await readApprovals(viaJupiter, owner, opts);
     return { tokens: viaJupiter, staleAgeMs: null, failures, failed: false, approvals };
   }
 

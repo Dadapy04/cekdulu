@@ -169,8 +169,10 @@ for a third party to move your tokens.
   that could not be scored is counted as unscored, never as safe. Tapping any
   holding runs the full token check on it. The check can be stopped or runs out
   of time after 45 s, and either way it keeps what it read and says so.
-  Approvals are read from the token accounts Jupiter names (the largest first),
-  and every token whose approval was not read is called **unverified**, never
+  Approvals are read from the wallet's own token accounts — one jsonParsed request
+  per token program, which carries every delegate and close authority — so no
+  token in the list is left unverified; only what that answer did not name falls
+  back to per-account reads, and that remainder is called **unverified**, never
   "nothing can move it".
 - **Every AI sentence is audited.** The explanation is written from a data
   block of the exact figures the check produced — score, top-10 share, the
