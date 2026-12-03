@@ -12,63 +12,125 @@ import {
   type Quote,
   type SellReport,
 } from './sellquote';
+import { cached } from './cache';
+import { abortError, canRetry, isAbort, timeoutSignal, withBackoff } from './net';
 
 export const PROXY_URL = 'https://rugradar-proxy.dadapy04.workers.dev';
 const PROXY_RPC = `${PROXY_URL}/rpc`;
-const PUBLIC_RPC = 'https://solana-rpc.publicnode.com';
+/** Public RPCs, tried in order when the proxy cannot answer. Two, because one
+ *  busy endpoint should not be the end of a check. */
+const PUBLIC_RPCS = [
+  'https://solana-rpc.publicnode.com',
+  'https://api.mainnet-beta.solana.com',
+];
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
+/** How long a read stays usable. Two minutes: fresh enough that a re-check
+ *  shows a real move, short enough that nothing is badly stale. The score is
+ *  always recomputed from these reads — it is never itself cached. */
+export const CACHE_TTL_MS = 120_000;
+
+export interface ReadOptions {
+  /** Skip the cache: the user asked to check again, so read live. */
+  fresh?: boolean;
+  /** The user's cancel signal, so a new input can drop the old requests. */
+  signal?: AbortSignal | null;
 }
 
-function isRateLimit(err: unknown): boolean {
-  return err instanceof Error && /429|rate limit/i.test(err.message);
-}
-
-/** One raw JSON-RPC call with a hard timeout and no retries. */
+/** One JSON-RPC call to one endpoint, with its own timeout. A timeout is
+ *  reported as a timeout (so it is retried) and only a real cancellation is
+ *  reported as an abort. */
 async function rpcCall<T>(
   endpoint: string,
   method: string,
   params: unknown[],
-  timeoutMs = 10_000,
+  signal?: AbortSignal | null,
 ): Promise<T> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const { signal: timed, done } = timeoutSignal(10_000, signal);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      signal: ctrl.signal,
+      signal: timed,
     });
     if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
     const json = (await res.json()) as { result?: T; error?: { message?: string } };
     if (json.error) throw new Error(json.error.message ?? 'RPC error');
     if (json.result == null) throw new Error('Empty RPC result');
     return json.result;
+  } catch (err) {
+    if (isAbort(err)) {
+      if (signal?.aborted === true) throw abortError();
+      throw new Error('The RPC endpoint took too long to answer.');
+    }
+    throw err;
   } finally {
-    clearTimeout(timer);
+    done();
   }
 }
 
-/** JSON-RPC via the proxy first, then the public RPC as a fallback.
- *  One proxy retry on a transient failure (429 waits 2s). */
-export async function rpcProxyFirst<T>(method: string, params: unknown[]): Promise<T> {
+/** JSON-RPC through the proxy first, then each public RPC in turn. Each
+ *  endpoint gets its own retry with exponential backoff, so a 429 is waited
+ *  out before the next one is tried. An answer that will not change — "this
+ *  is not a token mint" — is never retried and never sent anywhere else. */
+export async function rpcProxyFirst<T>(
+  method: string,
+  params: unknown[],
+  opts: ReadOptions = {},
+): Promise<T> {
   let lastError: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (const endpoint of [PROXY_RPC, ...PUBLIC_RPCS]) {
     try {
-      return await rpcCall<T>(PROXY_RPC, method, params);
+      return await withBackoff(() => rpcCall<T>(endpoint, method, params, opts.signal), {
+        attempts: 3,
+        signal: opts.signal ?? null,
+      });
     } catch (err) {
       lastError = err;
-      await sleep(isRateLimit(err) ? 2000 : 700);
+      if (isAbort(err) || !canRetry(err)) throw err;
     }
   }
-  try {
-    return await rpcCall<T>(PUBLIC_RPC, method, params);
-  } catch (err) {
-    throw lastError instanceof Error ? lastError : err;
+  throw lastError instanceof Error ? lastError : new Error('The RPC endpoints did not answer.');
+}
+
+/** Methods the Worker proxy does not allow (token accounts by owner) go
+ *  straight to the public endpoints, same retry rules. */
+async function publicRpc<T>(
+  method: string,
+  params: unknown[],
+  opts: ReadOptions = {},
+): Promise<T> {
+  let lastError: unknown = null;
+  for (const endpoint of PUBLIC_RPCS) {
+    try {
+      return await withBackoff(() => rpcCall<T>(endpoint, method, params, opts.signal), {
+        attempts: 2,
+        signal: opts.signal ?? null,
+      });
+    } catch (err) {
+      lastError = err;
+      if (isAbort(err) || !canRetry(err)) throw err;
+    }
   }
+  throw lastError instanceof Error ? lastError : new Error('The public RPCs did not answer.');
+}
+
+/** A cached JSON-RPC read: the same call repeats only after the TTL. */
+async function rpcRead<T>(
+  method: string,
+  params: unknown[],
+  key: string,
+  opts: ReadOptions = {},
+): Promise<T> {
+  const value = await cached<T>(
+    key,
+    CACHE_TTL_MS,
+    () => rpcProxyFirst<T>(method, params, opts),
+    opts.fresh === true,
+  );
+  if (value == null) throw new Error('The RPC endpoints did not answer.');
+  return value;
 }
 
 // ---------- Mint account ----------
@@ -104,11 +166,13 @@ type JsonParsedAccount = {
   } | null;
 };
 
-export async function readMint(mint: string): Promise<MintInfo> {
-  const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
-    mint,
-    { encoding: 'jsonParsed', commitment: 'confirmed' },
-  ]);
+export async function readMint(mint: string, opts: ReadOptions = {}): Promise<MintInfo> {
+  const res = await rpcRead<JsonParsedAccount>(
+    'getAccountInfo',
+    [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+    `acct-json:${mint}`,
+    opts,
+  );
   if (res.value == null) throw new Error('This address is not a Solana account (mint not found).');
   const data = res.value.data;
   if (Array.isArray(data) || data.parsed?.type !== 'mint') {
@@ -132,10 +196,16 @@ export async function readMint(mint: string): Promise<MintInfo> {
  *  extension parsing and AMM pool-state reads. */
 export async function fetchRawAccount(
   address: string,
+  opts: ReadOptions = {},
 ): Promise<{ data: Uint8Array; owner: string } | null> {
-  const res = await rpcProxyFirst<{
+  const res = await rpcRead<{
     value: { data: [string, string]; owner: string } | null;
-  }>('getAccountInfo', [address, { encoding: 'base64', commitment: 'confirmed' }]);
+  }>(
+    'getAccountInfo',
+    [address, { encoding: 'base64', commitment: 'confirmed' }],
+    `acct-b64:${address}`,
+    opts,
+  );
   if (res.value == null) return null;
   const [b64] = res.value.data;
   const bin = atob(b64);
@@ -146,12 +216,17 @@ export async function fetchRawAccount(
 
 /** The mint a token account holds (jsonParsed). Used to verify a pool
  *  vault really holds the scanned token before excluding it. */
-export async function getTokenAccountMint(address: string): Promise<string | null> {
+export async function getTokenAccountMint(
+  address: string,
+  opts: ReadOptions = {},
+): Promise<string | null> {
   try {
-    const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
-      address,
-      { encoding: 'jsonParsed', commitment: 'confirmed' },
-    ]);
+    const res = await rpcRead<JsonParsedAccount>(
+      'getAccountInfo',
+      [address, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+      `acct-json:${address}`,
+      opts,
+    );
     const data = res.value?.data;
     if (data == null || Array.isArray(data)) return null;
     return (data.parsed.info as { mint?: string }).mint ?? null;
@@ -167,23 +242,34 @@ export interface LargestAccount {
   amount: bigint;
 }
 
-export async function getLargestAccounts(mint: string): Promise<LargestAccount[] | null> {
+export async function getLargestAccounts(
+  mint: string,
+  opts: ReadOptions = {},
+): Promise<LargestAccount[] | null> {
   try {
-    const result = await rpcProxyFirst<{
-      value: { address: string; amount: string }[];
-    }>('getTokenLargestAccounts', [mint, { commitment: 'confirmed' }]);
+    const result = await rpcRead<{ value: { address: string; amount: string }[] }>(
+      'getTokenLargestAccounts',
+      [mint, { commitment: 'confirmed' }],
+      `largest:${mint}`,
+      opts,
+    );
     return result.value.map((a) => ({ address: a.address, amount: BigInt(a.amount) }));
   } catch {
     return null;
   }
 }
 
-export async function getTokenSupplyRaw(mint: string): Promise<bigint | null> {
+export async function getTokenSupplyRaw(
+  mint: string,
+  opts: ReadOptions = {},
+): Promise<bigint | null> {
   try {
-    const result = await rpcProxyFirst<{ value: { amount: string } }>('getTokenSupply', [
-      mint,
-      { commitment: 'confirmed' },
-    ]);
+    const result = await rpcRead<{ value: { amount: string } }>(
+      'getTokenSupply',
+      [mint, { commitment: 'confirmed' }],
+      `supply:${mint}`,
+      opts,
+    );
     return BigInt(result.value.amount);
   } catch {
     return null;
@@ -212,7 +298,17 @@ export interface DexPair {
   imageUrl: string | null;
 }
 
-export async function fetchDexPair(mint: string): Promise<DexPair | null> {
+/** The pair data for a mint, cached for two minutes. */
+export async function fetchDexPair(mint: string, opts: ReadOptions = {}): Promise<DexPair | null> {
+  return cached<DexPair>(
+    `dex:${mint}`,
+    CACHE_TTL_MS,
+    () => fetchDexPairLive(mint),
+    opts.fresh === true,
+  );
+}
+
+async function fetchDexPairLive(mint: string): Promise<DexPair | null> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
@@ -282,7 +378,19 @@ export interface RugCheckInfo {
   lockerPct: number | null;
 }
 
-export async function fetchRugCheck(mint: string): Promise<RugCheckInfo | null> {
+export async function fetchRugCheck(
+  mint: string,
+  opts: ReadOptions = {},
+): Promise<RugCheckInfo | null> {
+  return cached<RugCheckInfo>(
+    `rugcheck:${mint}`,
+    CACHE_TTL_MS,
+    () => fetchRugCheckLive(mint),
+    opts.fresh === true,
+  );
+}
+
+async function fetchRugCheckLive(mint: string): Promise<RugCheckInfo | null> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
@@ -336,8 +444,23 @@ export async function fetchJupiterQuote(
   outputMint: string,
   amount: bigint,
   slippageBps = 50,
+  opts: ReadOptions = {},
 ): Promise<Quote | null> {
   if (amount <= 0n) return null;
+  return cached<Quote>(
+    `quote:${inputMint}:${outputMint}:${amount.toString()}:${slippageBps}`,
+    CACHE_TTL_MS,
+    () => fetchJupiterQuoteLive(inputMint, outputMint, amount, slippageBps),
+    opts.fresh === true,
+  );
+}
+
+async function fetchJupiterQuoteLive(
+  inputMint: string,
+  outputMint: string,
+  amount: bigint,
+  slippageBps: number,
+): Promise<Quote | null> {
   const url =
     `${PROXY_URL}/jupiter/quote?inputMint=${inputMint}` +
     `&outputMint=${outputMint}&amount=${amount.toString()}&slippageBps=${slippageBps}`;
@@ -356,8 +479,12 @@ export async function fetchJupiterQuote(
 
 /** The sell simulation, in two quotes: buy a small USDC amount, then sell
  *  exactly the tokens that buy would have returned. Nothing is executed. */
-export async function simulateSell(mint: string, decimals: number): Promise<SellReport> {
-  const buy = await fetchJupiterQuote(USDC_MINT, mint, TEST_BUY_RAW);
+export async function simulateSell(
+  mint: string,
+  decimals: number,
+  opts: ReadOptions = {},
+): Promise<SellReport> {
+  const buy = await fetchJupiterQuote(USDC_MINT, mint, TEST_BUY_RAW, 50, opts);
   // Without a buy quote, still ask the sell side for a fixed token amount:
   // a working token→USDC route must not be called unknown just because the
   // USDC→token direction failed.
@@ -366,7 +493,7 @@ export async function simulateSell(mint: string, decimals: number): Promise<Sell
       ? BigInt(Math.floor(FALLBACK_SELL_TOKENS * 10 ** decimals))
       : 0n;
   const sellAmount = buy != null ? buy.outAmount : fallback;
-  const sell = await fetchJupiterQuote(mint, USDC_MINT, sellAmount);
+  const sell = await fetchJupiterQuote(mint, USDC_MINT, sellAmount, 50, opts);
   return assessSell({ testUsd: TEST_BUY_USD, decimals, buy, sell });
 }
 
@@ -386,11 +513,14 @@ export interface SignatureInfo {
 export async function getSignatures(
   address: string,
   limit = 60,
+  opts: ReadOptions = {},
 ): Promise<SignatureInfo[] | null> {
   try {
-    const rows = await rpcProxyFirst<{ signature?: string; blockTime?: number | null }[]>(
+    const rows = await rpcRead<{ signature?: string; blockTime?: number | null }[]>(
       'getSignaturesForAddress',
       [address, { limit, commitment: 'confirmed' }],
+      `sigs:${address}:${limit}`,
+      opts,
     );
     const out: SignatureInfo[] = [];
     for (const row of rows) {
@@ -409,20 +539,26 @@ export async function getSignatures(
 export async function getOldestActivity(
   address: string,
   limit = 60,
+  opts: ReadOptions = {},
 ): Promise<{ signature: string; blockTime: number | null; complete: boolean } | null> {
-  const rows = await getSignatures(address, limit);
+  const rows = await getSignatures(address, limit, opts);
   if (rows == null || rows.length === 0) return null;
   const oldest = rows[rows.length - 1];
   return { signature: oldest.signature, blockTime: oldest.blockTime, complete: rows.length < limit };
 }
 
 /** The wallet that controls a token account. */
-export async function getTokenAccountOwner(address: string): Promise<string | null> {
+export async function getTokenAccountOwner(
+  address: string,
+  opts: ReadOptions = {},
+): Promise<string | null> {
   try {
-    const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
-      address,
-      { encoding: 'jsonParsed', commitment: 'confirmed' },
-    ]);
+    const res = await rpcRead<JsonParsedAccount>(
+      'getAccountInfo',
+      [address, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+      `acct-json:${address}`,
+      opts,
+    );
     const data = res.value?.data;
     if (data == null || Array.isArray(data)) return null;
     const owner = (data.parsed.info as { owner?: string }).owner;
@@ -433,12 +569,17 @@ export async function getTokenAccountOwner(address: string): Promise<string | nu
 }
 
 /** Raw amount a token account holds, or null. */
-export async function getAccountAmountRaw(address: string): Promise<bigint | null> {
+export async function getAccountAmountRaw(
+  address: string,
+  opts: ReadOptions = {},
+): Promise<bigint | null> {
   try {
-    const res = await rpcProxyFirst<JsonParsedAccount>('getAccountInfo', [
-      address,
-      { encoding: 'jsonParsed', commitment: 'confirmed' },
-    ]);
+    const res = await rpcRead<JsonParsedAccount>(
+      'getAccountInfo',
+      [address, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+      `acct-json:${address}`,
+      opts,
+    );
     const data = res.value?.data;
     if (data == null || Array.isArray(data)) return null;
     const amount = (data.parsed.info as { tokenAmount?: { amount?: string } }).tokenAmount?.amount;
@@ -460,18 +601,26 @@ export interface TxFacts {
 type ParsedInstruction = { parsed?: { type?: string; info?: Record<string, unknown> } };
 
 /** What one transaction says: who paid, what it created, who funded it. */
-export async function getTransactionFacts(signature: string): Promise<TxFacts | null> {
+export async function getTransactionFacts(
+  signature: string,
+  opts: ReadOptions = {},
+): Promise<TxFacts | null> {
   try {
-    const res = await rpcProxyFirst<{
+    const res = await rpcRead<{
       blockTime?: number | null;
       transaction?: {
         message?: { accountKeys?: { pubkey?: string; signer?: boolean }[]; instructions?: unknown[] };
       };
       meta?: { innerInstructions?: { instructions?: unknown[] }[] };
-    }>('getTransaction', [
-      signature,
-      { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
-    ]);
+    }>(
+      'getTransaction',
+      [
+        signature,
+        { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' },
+      ],
+      `tx:${signature}`,
+      opts,
+    );
     const message = res?.transaction?.message;
     const keys = message?.accountKeys ?? [];
     const feePayer = keys.find((k) => k?.signer)?.pubkey ?? keys[0]?.pubkey ?? null;
@@ -522,12 +671,11 @@ export async function getWalletTokens(owner: string): Promise<WalletToken[] | nu
   let answered = false;
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
     try {
-      const res = await rpcCall<{ value?: unknown[] }>(
-        PUBLIC_RPC,
-        'getTokenAccountsByOwner',
-        [owner, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }],
-        12_000,
-      );
+      const res = await publicRpc<{ value?: unknown[] }>('getTokenAccountsByOwner', [
+        owner,
+        { programId },
+        { encoding: 'jsonParsed', commitment: 'confirmed' },
+      ]);
       answered = true;
       for (const entry of res?.value ?? []) {
         const info = (
@@ -591,7 +739,21 @@ export async function getWalletTokens(owner: string): Promise<WalletToken[] | nu
  *  Only pairs where the mint is the base token count — a pair that lists it
  *  as the quote token carries the other token's price. A mint DexScreener does
  *  not know is simply absent, never priced at 0. */
-export async function fetchDexPrices(mints: string[]): Promise<Record<string, number>> {
+export async function fetchDexPrices(
+  mints: string[],
+  opts: ReadOptions = {},
+): Promise<Record<string, number>> {
+  const key = `prices:${[...new Set(mints)].sort().join(',')}`;
+  const value = await cached<Record<string, number>>(
+    key,
+    CACHE_TTL_MS,
+    () => fetchDexPricesLive(mints),
+    opts.fresh === true,
+  );
+  return value ?? {};
+}
+
+async function fetchDexPricesLive(mints: string[]): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   const unique = [...new Set(mints)].slice(0, 30);
   if (unique.length === 0) return out;

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
 import { explainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
+import { classifyFailure, isAbort } from '../lib/net';
+import { probeInput, type Probe } from '../lib/probe';
 import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { chartEmbedUrl } from '../lib/chart';
@@ -55,6 +57,20 @@ function verdictClass(v: Verdict): string {
  *  Validation messages from scan.ts are already plain English and pass
  *  through untouched. */
 function friendlyError(err: unknown): string {
+  // What kind of failure it really is, before the wording: a busy RPC and a
+  // wrong address need completely different advice.
+  switch (classifyFailure(err)) {
+    case 'rate-limit':
+      return 'The RPC is busy right now (rate limit). Wait a few seconds, then press Retry — nothing is wrong with your input.';
+    case 'timeout':
+      return 'The RPC took too long to answer. Your connection may be slow — press Retry.';
+    case 'network':
+      return 'Could not reach the RPC at all. Check your connection or a blocker, then press Retry.';
+    case 'server':
+      return 'The RPC returned a server error. Press Retry in a moment.';
+    default:
+      break;
+  }
   const msg = err instanceof Error ? err.message : '';
   if (/429|rate limit|too many/i.test(msg)) {
     return 'The data source is rate-limiting requests right now. Wait a few seconds and try again.';
@@ -124,6 +140,8 @@ export default function TokenTab({
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  // A debounced, network-free read of what is in the box right now.
+  const [hint, setHint] = useState<Probe | null>(null);
   const [watchNote, setWatchNote] = useState<string | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>(() => loadRecent('token'));
   const [watched, setWatched] = useState<WatchedItem[]>(() => loadWatch());
@@ -137,6 +155,8 @@ export default function TokenTab({
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
   const runId = useRef(0);
+  // Every run owns a controller, so a new check cancels the old one's reads.
+  const abortRef = useRef<AbortController | null>(null);
   const autoStarted = useRef(false);
   const compareId = useRef(0);
 
@@ -148,13 +168,29 @@ export default function TokenTab({
     void run(autoRun);
   }, []);
 
-  async function run(value: string) {
+  // Read the input locally after a short pause — no request, so a beginner
+  // learns what is wrong while typing instead of after a failed check.
+  useEffect(() => {
+    const text = input.trim();
+    if (text === '') {
+      setHint(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setHint(probeInput(text, 'token')), 250);
+    return () => window.clearTimeout(timer);
+  }, [input]);
+
+  async function run(value: string, options: { fresh?: boolean } = {}) {
     const v = value.trim();
     if (v === '') {
       setEmptyHint(true);
       return;
     }
     const id = ++runId.current;
+    // Cancel whatever the previous check still has in flight.
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setEmptyHint(false);
     setInput(v);
     setLoading(true);
@@ -173,7 +209,10 @@ export default function TokenTab({
     compareId.current += 1;
     setPair(null);
     try {
-      const result = await scanToken(v);
+      const result = await scanToken(v, {
+        fresh: options.fresh === true,
+        signal: controller.signal,
+      });
       if (runId.current !== id) return;
       setScan(result);
       onResult(result);
@@ -197,7 +236,8 @@ export default function TokenTab({
       if (runId.current !== id) return;
       setExplanation(exp);
     } catch (err) {
-      if (runId.current !== id) return;
+      // A cancelled run belongs to whoever replaced it: say nothing.
+      if (isAbort(err) || runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
       if (runId.current === id) {
@@ -457,7 +497,25 @@ export default function TokenTab({
         )}
         {compareError != null && <div className="error">{compareError}</div>}
         {emptyHint && <p className="warn-hint">Paste a mint address or a token link first.</p>}
-        {error != null && <div className="error">{error}</div>}
+        {hint != null && hint.kind !== 'empty' && (
+          <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
+            {hint.hint}
+          </p>
+        )}
+        {error != null && (
+          <div className="error">
+            {error}
+            <div className="btn-row" style={{ marginTop: 10 }}>
+              <button
+                className="btn secondary"
+                disabled={loading}
+                onClick={() => void run(input, { fresh: true })}
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
         {loading && (
           <p className="loading" role="status">
             Fetching on-chain data… (mint, holders, liquidity, market)
@@ -788,7 +846,7 @@ export default function TokenTab({
               className="btn secondary"
               disabled={loading}
               aria-busy={loading}
-              onClick={() => void run(scan.mint)}
+              onClick={() => void run(scan.mint, { fresh: true })}
             >
               {loading ? 'Checking…' : 'Check it again'}
             </button>

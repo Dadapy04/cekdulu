@@ -195,6 +195,13 @@ with no backend of our own.
 - The scoring model is plain code: mint authority 20, freeze authority 20, holder
   concentration 30, liquidity and market 30, minus up to 35 for risky Token-2022
   extensions.
+- Public data is flaky and phones are slow, so the client treats the network as
+  hostile: every score input is cached for two minutes (never the score itself),
+  JSON-RPC falls through the Worker to two public RPCs, each with bounded
+  exponential backoff for 429s, timeouts and network errors, and every check
+  owns an `AbortController` so a new check cancels the old one. Errors are
+  classified before they are worded, so a busy RPC and a wrong address read
+  differently and a Retry button appears where retrying can work.
 - GitHub Actions runs an offline self-test (link verdicts, number formatting,
   share links, and a 27-case matrix proving every Shorts script lands in its
   80-95 word band) before it builds and deploys. A broken check never reaches

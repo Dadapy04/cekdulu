@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { extractMints } from '../lib/mintinput';
+import { probeInput, type Probe } from '../lib/probe';
 import { scanWallet, type WalletReport } from '../lib/walletcheck';
 import { fmtUsd } from '../lib/format';
 import { fmtTokens } from '../lib/sellquote';
@@ -29,18 +30,31 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hint, setHint] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [report, setReport] = useState<WalletReport | null>(null);
+  // Debounced, network-free read of the box: "no address in this text" beats
+  // a failed request two seconds later.
+  const [hint, setHint] = useState<Probe | null>(null);
+  const [emptyHint, setEmptyHint] = useState(false);
+
+  useEffect(() => {
+    const text = input.trim();
+    if (text === '') {
+      setHint(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setHint(probeInput(text, 'wallet')), 250);
+    return () => window.clearTimeout(timer);
+  }, [input]);
   const [copied, setCopied] = useState(false);
 
   async function run(value: string) {
     const address = extractMints(value)[0];
     if (address == null) {
-      setHint(true);
+      setEmptyHint(true);
       return;
     }
-    setHint(false);
+    setEmptyHint(false);
     setError(null);
     setReport(null);
     setCopied(false);
@@ -104,7 +118,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
-            if (hint) setHint(false);
+            if (emptyHint) setEmptyHint(false);
           }}
           onKeyDown={onKeyDown}
           placeholder="Example: 5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9"
@@ -115,7 +129,15 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
         <button className="btn" disabled={busy} aria-busy={busy} onClick={() => void run(input)}>
           {busy ? 'Checking…' : 'Check Wallet'}
         </button>
-        {hint && <p className="warn-hint">Paste a wallet address first.</p>}
+        {emptyHint && <p className="warn-hint">Paste a wallet address first.</p>}
+        {hint != null && hint.kind !== 'empty' && hint.kind !== 'no-address' && (
+          <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
+            {hint.hint}
+          </p>
+        )}
+        {hint != null && hint.kind === 'no-address' && (
+          <p className="warn-hint">{hint.hint}</p>
+        )}
         {error != null && <div className="error">{error}</div>}
         {busy && (
           <p className="loading" role="status">

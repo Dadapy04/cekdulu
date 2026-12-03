@@ -37,6 +37,18 @@ jobs:
           VITE_AI_PROXY_URL: ${{ vars.VITE_AI_PROXY_URL || 'https://cekdulu-ai.dadapy04.workers.dev' }}
         run: npm run build
 
+      # Social previews need a real PNG (X, Telegram and Discord do not render
+      # SVG for og:image). The repo keeps the source at public/og-image.svg and
+      # this renders the 1200x630 card the meta tags point at. It never fails
+      # the deploy: a missing image is a worse card, not a broken site.
+      - name: Render the social preview image
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          rsvg-convert -w 1200 -h 630 public/og-image.svg -o dist/og-image.png
+          ls -l dist/og-image.png
+
       - name: Publish to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:

@@ -34,6 +34,9 @@ import {
   verdictForScore,
   type ScoredHolding,
 } from '../src/lib/walletscan';
+import { abortError, canRetry, classifyFailure } from '../src/lib/net';
+import { cacheClear, cacheGet, cacheSet } from '../src/lib/cache';
+import { probeInput } from '../src/lib/probe';
 import { templateExplainToken } from '../src/lib/ai';
 import {
   auditCitations,
@@ -1328,6 +1331,58 @@ check(
   closableAccount.level === 'high' && closableAccount.closable === 1,
   closableAccount.summary,
 );
+
+// ---------- Retry policy, cache and input probe ----------
+
+check(
+  '429 is a rate limit worth retrying',
+  classifyFailure(new Error('RPC HTTP 429')) === 'rate-limit' &&
+    canRetry(new Error('RPC HTTP 429')),
+);
+check(
+  'a 400 is an answer, not a retry',
+  classifyFailure(new Error('RPC HTTP 400')) === 'client' &&
+    !canRetry(new Error('RPC HTTP 400')),
+);
+check(
+  'a timeout is retried',
+  classifyFailure(new Error('The RPC endpoint took too long to answer.')) === 'timeout' &&
+    canRetry(new Error('The RPC endpoint took too long to answer.')),
+);
+check(
+  'a network failure is retried',
+  classifyFailure(new TypeError('Failed to fetch')) === 'network' &&
+    canRetry(new TypeError('Failed to fetch')),
+);
+check(
+  'a cancelled request is never retried',
+  classifyFailure(abortError()) === 'aborted' && !canRetry(abortError()),
+);
+check(
+  'an invalid mint is not a transport problem',
+  classifyFailure(new Error('This address exists, but it is not a token mint.')) === 'other' &&
+    !canRetry(new Error('This address exists, but it is not a token mint.')),
+);
+
+cacheClear();
+cacheSet('self-test', { v: 1 });
+check('a cached read comes back', cacheGet<{ v: number }>('self-test', 60_000)?.v === 1);
+check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
+cacheClear();
+
+check('a mint is recognised while typing', probeInput(BONK_MINT, 'token').kind === 'address');
+check('an empty box says what to paste', probeInput('   ', 'token').kind === 'empty');
+check(
+  'a link with a mint inside is called out',
+  probeInput(`https://dexscreener.com/solana/${PYUSD_MINT}`, 'token').kind === 'link-with-address',
+);
+check('text without an address says so', probeInput('hello world', 'wallet').kind === 'no-address');
+check(
+  'the wallet hint names the shape of an address',
+  /32/.test(probeInput('nope', 'wallet').hint),
+  probeInput('nope', 'wallet').hint,
+);
+check('the link tab accepts a url', probeInput('https://example.com', 'link').kind === 'link');
 
 // ---------- Recent-check store (no storage available under Node) ----------
 

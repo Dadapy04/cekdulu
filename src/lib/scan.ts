@@ -25,6 +25,7 @@ import {
   readMint,
   type DexPair,
   type MintInfo,
+  type ReadOptions,
   type RugCheckInfo,
 } from './proxy';
 import { SELL_NOT_RUN, type SellReport } from './sellquote';
@@ -153,8 +154,9 @@ function parseExtensions(data: Uint8Array): Set<number> | null {
 
 async function checkToken2022(
   mint: string,
+  read: ReadOptions = {},
 ): Promise<{ is2022: boolean; penalty: number; found: string[] } | null> {
-  const raw = await fetchRawAccount(mint);
+  const raw = await fetchRawAccount(mint, read);
   if (raw == null) return null;
   if (raw.owner === TOKEN_PROGRAM_ID.toBase58()) {
     return { is2022: false, penalty: 0, found: [] };
@@ -198,8 +200,11 @@ function readPubkeyAt(data: Uint8Array, off: number): string {
   return new PublicKey(data.subarray(off, off + 32)).toBase58();
 }
 
-export async function readPoolVaults(pair: DexPair): Promise<PoolVaults | null> {
-  const raw = await fetchRawAccount(pair.pairAddress);
+export async function readPoolVaults(
+  pair: DexPair,
+  read: ReadOptions = {},
+): Promise<PoolVaults | null> {
+  const raw = await fetchRawAccount(pair.pairAddress, read);
   if (raw == null) return null;
   const zero = '11111111111111111111111111111111';
   try {
@@ -288,13 +293,14 @@ function verdictFor(score: number): Verdict {
  *  the addresses is a mint the pair is resolved through DexScreener. */
 async function resolveMint(
   candidates: string[],
+  read: ReadOptions,
 ): Promise<{ mint: string; data: MintInfo; pair: DexPair | null }> {
   let lastError: unknown = null;
   for (const candidate of candidates.slice(0, 4)) {
     try {
       const [data, pair] = await Promise.all([
-        readMint(candidate),
-        fetchDexPair(candidate).catch(() => null),
+        readMint(candidate, read),
+        fetchDexPair(candidate, read).catch(() => null),
       ]);
       return { mint: candidate, data, pair };
     } catch (err) {
@@ -306,8 +312,8 @@ async function resolveMint(
     if (mint == null) continue;
     try {
       const [data, pair] = await Promise.all([
-        readMint(mint),
-        fetchDexPair(mint).catch(() => null),
+        readMint(mint, read),
+        fetchDexPair(mint, read).catch(() => null),
       ]);
       return { mint, data, pair };
     } catch (err) {
@@ -325,6 +331,10 @@ export interface ScanOptions {
    *  quickly — the 0-100 score is identical either way, because neither read
    *  is part of it. */
   light?: boolean;
+  /** Ignore the two-minute cache: the user asked to check again. */
+  fresh?: boolean;
+  /** The user's cancel signal, so a new check drops the old requests. */
+  signal?: AbortSignal | null;
 }
 
 export async function scanToken(input: string, options: ScanOptions = {}): Promise<TokenScan> {
@@ -332,13 +342,17 @@ export async function scanToken(input: string, options: ScanOptions = {}): Promi
   if (candidates.length === 0) {
     throw new Error('No valid Solana mint address found in your input.');
   }
+  const read: ReadOptions = {
+    fresh: options.fresh === true,
+    signal: options.signal ?? null,
+  };
 
   // 1) Mint account + market pair, in parallel. Every address in the
   //    input is tried until one of them really is a mint.
-  const { mint, data: mintData, pair } = await resolveMint(candidates);
+  const { mint, data: mintData, pair } = await resolveMint(candidates, read);
 
   const supplyRaw =
-    (await getTokenSupplyRaw(mint)) ??
+    (await getTokenSupplyRaw(mint, read)) ??
     BigInt(Math.round(mintData.supplyUi * 10 ** mintData.decimals));
 
   // 2) Pool vault for the holder exclusion (best effort, Raydium +
@@ -346,7 +360,7 @@ export async function scanToken(input: string, options: ScanOptions = {}): Promi
   let poolVault: string | null = null;
   let poolChecked = false;
   if (pair != null && (pair.dexId === 'raydium' || pair.dexId === 'pumpswap')) {
-    const vaults = await readPoolVaults(pair).catch(() => null);
+    const vaults = await readPoolVaults(pair, read).catch(() => null);
     if (vaults != null) {
       poolChecked = true;
       const candidate =
@@ -356,7 +370,7 @@ export async function scanToken(input: string, options: ScanOptions = {}): Promi
             ? vaults.quoteVault
             : null;
       if (candidate != null) {
-        const vaultMint = await getTokenAccountMint(candidate).catch(() => null);
+        const vaultMint = await getTokenAccountMint(candidate, read).catch(() => null);
         if (vaultMint === mint) poolVault = candidate;
       }
     }
@@ -387,12 +401,12 @@ export async function scanToken(input: string, options: ScanOptions = {}): Promi
   //    A light scan skips the two reads that do not score.
   const light = options.light === true;
   const [largest, sell, token2022, rugcheck] = await Promise.all([
-    getLargestAccounts(mint),
+    getLargestAccounts(mint, read),
     light
       ? Promise.resolve(SELL_NOT_RUN)
-      : simulateSell(mint, mintData.decimals).catch((): SellReport => SELL_NOT_RUN),
-    checkToken2022(mint).catch(() => null),
-    light ? Promise.resolve(null) : fetchRugCheck(mint),
+      : simulateSell(mint, mintData.decimals, read).catch((): SellReport => SELL_NOT_RUN),
+    checkToken2022(mint, read).catch(() => null),
+    light ? Promise.resolve(null) : fetchRugCheck(mint, read),
   ]);
 
   // Holder concentration (BigInt math so huge supplies stay exact).

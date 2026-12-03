@@ -93,6 +93,28 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
 - DexScreener public API (direct, CORS-open) for market/pair data.
 - Public RPC fallback `https://solana-rpc.publicnode.com` when the proxy fails.
 
+## Caching, retries and cancelling
+
+Every read that feeds a score is cached for **two minutes** (in memory, plus a
+`localStorage` mirror for the plain-JSON ones) — the mint account, the holder
+list, the supply, the DexScreener pair, RugCheck, a Jupiter quote, signatures
+and transactions. **The score itself is never cached**: it is recomputed from
+those reads on every check, and "Check it again" drops the entries first, so a
+re-check is always live. Failures are never cached.
+
+JSON-RPC goes through the Worker proxy first, then two public RPCs in turn.
+Each endpoint gets up to three tries with exponential backoff (400 ms → 800 ms →
+1.6 s, jittered, capped at 4 s), but only for failures a retry can fix: 429,
+timeouts, 5xx and network/CORS errors. "This address is not a token mint" is an
+answer — it is never retried and never sent to another endpoint.
+
+Every check owns an `AbortController`: starting a new check cancels the old
+one's in-flight requests, and a cancelled run never writes to the screen. The
+input box is read locally after a 250 ms pause (no request), so a beginner sees
+"no Solana address in this text" while typing instead of after a failed check.
+Errors are classified before they are worded — a busy RPC says so and offers a
+**Retry** button, separately from a wrong address.
+
 ## Link fetching (live evidence)
 
 `GET /fetch-link?url=…` on the same Worker (`cekdulu-ai`) looks at a link the way
@@ -165,6 +187,40 @@ npm run test-logic # offline: link verdicts, number formatting, mint-address
                    # extraction, recent-check store, Shorts word band
 npm run test-scan  # live scan BONK (~79-81) + PYUSD (0), prints the scores
 ```
+
+## Local verification (before pushing to Pages)
+
+```bash
+npm ci
+npm run test-logic            # offline: 200+ checks, no network, must print "All logic checks passed."
+npm run build                 # tsc -b && vite build — must be clean
+BASE_PATH=/cekdulu/ npm run build   # the Pages build: every asset must load from /cekdulu/
+npm run preview               # serves dist/ at http://localhost:4173/cekdulu/ — click through
+```
+
+What to look at in `npm run preview` (or `npx serve dist -p 4173`):
+
+1. **No blank first paint.** A hard reload on a throttled connection shows the
+   brand, the tagline and the dial from `index.html` before the bundle mounts;
+   the mounted screen lands in the same place (no visible jump).
+2. **Subpath safety.** Open `/cekdulu/` and confirm the favicon, the CSS and the
+   JS all return 200 and that a share link
+   (`/cekdulu/?token=DezXAZ8z…`) re-runs a check.
+3. **Meta tags.** View source (or `curl -s http://localhost:4173/cekdulu/ | grep -E 'og:|twitter:|canonical'`)
+   and check the title, description, canonical, og/twitter set, and that
+   `og:image` points at `/cekdulu/og-image.png`.
+4. **The preview image.** `ls dist/og-image.png` after the CI build (the deploy
+   renders `public/og-image.svg` to 1200×630 with `rsvg-convert`). Export it
+   locally the same way if you change the SVG:
+   `rsvg-convert -w 1200 -h 630 public/og-image.svg -o og-image.png`.
+5. **A rate limit is survivable.** In DevTools → Network, block the Worker proxy
+   host: the check must fall through to a public RPC, and if everything is
+   blocked it must show "Could not reach the RPC at all" with a working Retry —
+   never a blank result or an invented score.
+6. **Cache hit vs live.** Check one token, then press "Check it again": the
+   second run must read live (the two-minute cache is dropped first). Tapping a
+   recent chip inside the two minutes reuses the reads and still recomputes the
+   score.
 
 ## Deploy
 
