@@ -70,8 +70,8 @@ your balance.
 
 Every result has a "Copy share link". The link carries only the input, so
 opening it re-runs the check live — nobody can pass around a stale or forged
-score, and a shared link is only ever checked by the in-browser heuristic (the
-page behind it is never opened):
+score. A shared link re-runs the whole check: the address heuristic, plus the
+Worker's redirect/status fetch when it is available, and never a stored result:
 
 - `?token=<mint or token link>` — opens Check Token and scans it
   ([BONK](https://dadapy04.github.io/cekdulu/?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263),
@@ -80,7 +80,10 @@ page behind it is never opened):
   ([fake airdrop](https://dadapy04.github.io/cekdulu/?link=https%3A%2F%2Fairdrop-solana-free.xyz%2Fclaim))
 
 Devpost copy, a timed demo-video script and a screenshot list live in
-[`docs/DEVPOST.md`](docs/DEVPOST.md).
+[`docs/DEVPOST.md`](docs/DEVPOST.md). Everything still to do before the
+deadline — the Worker redeploy, the smoke test, the 15 screenshots, the video,
+the Devpost fields and the eligibility decision — is in
+[`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
 ## Stack
 
@@ -98,8 +101,8 @@ Vite + React 19 + TypeScript (strict). No backend of its own.
   token a wallet holds** in one request; `getTokenAccountsByOwner` is not in the
   proxy's allowlist and the public RPCs refuse it. It carries balances but no
   approvals, so approvals are then read from the token accounts the answer names
-  (the ten largest) and every token whose approval was not read is reported as
-  **unverified**, never as "nothing can move it".
+  (up to 25, the largest first, four at a time) and every token whose approval
+  was not read is reported as **unverified**, never as "nothing can move it".
 - DexScreener public API (direct, CORS-open) for market/pair data.
 - Public RPC fallback `https://solana-rpc.publicnode.com` when the proxy fails.
 
@@ -178,7 +181,8 @@ the result keeps the heuristic verdict and says "live fetch unavailable".
   nothing until the Worker is redeployed:
   `python3 worker/deploy-cekdulu-ai.py deploy <account_id>`
   (`WORKER_SRC` resolves to `worker/cekdulu-ai.js` next to that script, so it
-  runs from any checkout).
+  runs from any checkout; with no connector helper on the machine, pass the
+  token as `CLOUDFLARE_API_TOKEN=…` — it is never written to a file).
 - Verified live: the BONK explanation (79 Caution) and the
   `airdrop-solana-free.xyz` link (Caution) both returned HTTP 200 with real text.
 - Lessons: (1) a Worker created through the API has its workers.dev URL off by
