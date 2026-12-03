@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">CheckFirst — check before you trust</title>
+  <desc id="desc">CheckFirst checks a Solana token for rug and honeypot signals, checks a link for phishing and wallet-drainer patterns, and reads a wallet's approvals.</desc>
+
+  <!-- Card background: the app's dark surface with the warm glow at the top. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#111a28" />
+      <stop offset="1" stop-color="#080b12" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.75">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fcd34d" />
+      <stop offset="1" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect width="1200" height="630" fill="url(#glow)" />
+  <rect x="0" y="0" width="1200" height="6" fill="url(#accent)" />
+
+  <!-- Brand -->
+  <text x="80" y="128" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif" font-size="62" font-weight="800" letter-spacing="-2">
+    <tspan fill="#e9eef7">Check</tspan><tspan fill="#fbbf24">First</tspan>
+  </text>
+  <text x="82" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif" font-size="26" font-weight="600" fill="#94a3b8">
+    Check before you trust
+  </text>
+
+  <!-- The score dial, the app's own motif. -->
+  <g transform="translate(150 400)">
+    <circle r="112" fill="none" stroke="#2b3750" stroke-width="22" />
+    <circle
+      r="112"
+      fill="none"
+      stroke="#22c55e"
+      stroke-width="22"
+      stroke-linecap="round"
+      stroke-dasharray="528 704"
+      transform="rotate(-90)"
+    />
+    <text
+      x="0"
+      y="18"
+      text-anchor="middle"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif"
+      font-size="86"
+      font-weight="800"
+      fill="#e9eef7"
+    >81</text>
+    <text
+      x="0"
+      y="58"
+      text-anchor="middle"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif"
+      font-size="22"
+      font-weight="600"
+      fill="#7d8ba1"
+    >/ 100</text>
+  </g>
+
+  <!-- What it checks: three lines, plain words. -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif">
+    <text x="330" y="330" font-size="34" font-weight="800" fill="#e9eef7">Token rug &amp; honeypot</text>
+    <text x="330" y="372" font-size="24" fill="#94a3b8">mint authority · holders · sell test · LP lock</text>
+
+    <text x="330" y="440" font-size="34" font-weight="800" fill="#e9eef7">Phishing &amp; wallet drainer</text>
+    <text x="330" y="482" font-size="24" fill="#94a3b8">connect · approve · recovery phrase · approvals</text>
+
+    <text x="330" y="550" font-size="34" font-weight="800" fill="#e9eef7">Then make the content</text>
+  </g>
+
+  <!-- Verdict pill -->
+  <g transform="translate(880 300)">
+    <rect x="0" y="0" width="240" height="64" rx="32" fill="#22c55e" fill-opacity="0.14" stroke="#22c55e" stroke-opacity="0.5" />
+    <text
+      x="120"
+      y="42"
+      text-anchor="middle"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif"
+      font-size="26"
+      font-weight="800"
+      letter-spacing="1"
+      fill="#22c55e"
+    >SAFE</text>
+  </g>
+
+  <!-- Footer: the URL is the call to action. -->
+  <text x="82" y="600" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif" font-size="24" font-weight="600" fill="#7d8ba1">
+    dadapy04.github.io/cekdulu
+  </text>
+</svg>

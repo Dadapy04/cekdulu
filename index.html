@@ -3,26 +3,145 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CheckFirst — Check Before You Trust</title>
+    <meta
+      name="description"
+      content="CheckFirst checks a Solana token for rug and honeypot signals, checks a link for phishing and wallet-drainer patterns, and reads a wallet's approvals — live on-chain data, free, no account. Then one tap turns the result into a Shorts script."
+    />
+    <link rel="canonical" href="https://dadapy04.github.io/cekdulu/" />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="CheckFirst — check a Solana token, check a suspicious link, then turn the result into a Shorts script. Check first, trust later." />
+    <meta name="robots" content="index,follow" />
+    <link rel="icon" type="image/png" href="/cekdulu/favicon.png" />
+    <link rel="apple-touch-icon" href="/cekdulu/apple-touch-icon.png" />
+
+    <!-- Open Graph: X, Telegram, Discord, Slack, WhatsApp -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="CheckFirst — Check Before You Trust" />
-    <meta property="og:description" content="Check a Solana token, check a suspicious link, then turn the result into a Shorts script." />
-    <meta property="og:url" content="https://dadapy04.github.io/cekdulu/" />
     <meta property="og:site_name" content="CheckFirst" />
-    <meta name="twitter:card" content="summary" />
-    <title>CheckFirst — Check Before You Trust</title>
-      <link rel="icon" type="image/png" href="/cekdulu/favicon.png">
-    <link rel="apple-touch-icon" href="/cekdulu/apple-touch-icon.png">
-  <script type="module" crossorigin src="/cekdulu/assets/index-wy9f6sw0.js"></script>
-  <link rel="stylesheet" crossorigin href="/cekdulu/assets/index-Ccj9X0Jn.css">
-</head>
+    <meta property="og:url" content="https://dadapy04.github.io/cekdulu/" />
+    <meta property="og:title" content="CheckFirst — check a token or a link before you trust it" />
+    <meta
+      property="og:description"
+      content="A 0–100 risk score for Solana tokens, for phishing and wallet-drainer links, and for a wallet's approvals. Live on-chain data, no account — then one tap to a Shorts script."
+    />
+    <meta property="og:image" content="https://dadapy04.github.io/cekdulu/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="CheckFirst — check before you trust: token risk, phishing links and wallet drains."
+    />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CheckFirst — check a token or a link before you trust it" />
+    <meta
+      name="twitter:description"
+      content="A 0–100 risk score for Solana tokens, for phishing and wallet-drainer links, and for a wallet's approvals. Live on-chain data, no account — then one tap to a Shorts script."
+    />
+    <meta name="twitter:image" content="https://dadapy04.github.io/cekdulu/og-image.png" />
+    <meta name="twitter:image:alt" content="CheckFirst — check before you trust." />
+
+    <link rel="preconnect" href="https://rugradar-proxy.dadapy04.workers.dev" crossorigin />
+    <link rel="preconnect" href="https://api.dexscreener.com" />
+
+    <!--
+      The boot shell. Inline and tiny: it paints the brand, the tagline and a
+      dial before the bundle arrives, so a slow phone never stares at a blank
+      page. Its width, colours and top padding match the app's `.app` and
+      `.brand` rules, so the mounted screen lands where the shell was.
+    -->
+    <style>
+      html {
+        background: #080b12;
+        color-scheme: dark;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background-color: #080b12;
+        background-image: radial-gradient(900px 420px at 50% -8%, rgba(251, 191, 36, 0.1), transparent 62%);
+        background-repeat: no-repeat;
+      }
+      .boot {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 24px 16px 0;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #e9eef7;
+      }
+      .boot-brand {
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -1px;
+        line-height: 1.1;
+      }
+      .boot-brand span {
+        color: #fbbf24;
+      }
+      .boot-tag {
+        margin: 7px 0 0;
+        max-width: 46ch;
+        color: #94a3b8;
+        font-size: 13.5px;
+        line-height: 1.5;
+      }
+      .boot-dial {
+        width: 92px;
+        height: 92px;
+        margin: 22px 0 0;
+        border-radius: 50%;
+        border: 9px solid #1f2a3d;
+        border-top-color: #fbbf24;
+        animation: boot-spin 1s linear infinite;
+      }
+      .boot-note {
+        margin: 14px 0 0;
+        color: #7d8ba1;
+        font-size: 12.5px;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-dial {
+          animation: none;
+          border-top-color: #1f2a3d;
+        }
+      }
+    </style>
+    <script type="module" crossorigin src="/cekdulu/assets/index-C3sPOfwL.js"></script>
+    <link rel="stylesheet" crossorigin href="/cekdulu/assets/index-Ccj9X0Jn.css">
+  </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!-- The app replaces this node when it mounts. -->
+      <div class="boot">
+        <div class="boot-brand">Check<span>First</span></div>
+        <p class="boot-tag">
+          Check a Solana token, check a link, then make the content. Check first, trust later.
+        </p>
+        <div class="boot-dial" aria-hidden="true"></div>
+        <p class="boot-note">Loading live on-chain checks…</p>
+      </div>
+    </div>
     <noscript>
-      CheckFirst needs JavaScript: the scores are computed in your browser from live
-      on-chain data, and no page is ever rendered on a server.
+      <div class="boot" style="padding-bottom: 24px">
+        <div class="boot-brand">Check<span>First</span></div>
+        <p class="boot-tag">
+          CheckFirst checks a Solana token for rug-pull and honeypot signals, checks a link for
+          phishing and wallet-drainer patterns, reads the approvals on a wallet's token accounts,
+          and turns any result into a Shorts script.
+        </p>
+        <p class="boot-tag">
+          Every score is computed in your browser from live on-chain data — there is no server to
+          ask. Enable JavaScript to run a check.
+        </p>
+      </div>
     </noscript>
   </body>
 </html>
