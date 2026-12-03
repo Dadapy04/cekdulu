@@ -110,7 +110,11 @@ Every read that feeds a score is cached for **two minutes** (in memory, plus a
 list, the supply, the DexScreener pair, RugCheck, a Jupiter quote, signatures
 and transactions. **The score itself is never cached**: it is recomputed from
 those reads on every check, and "Check it again" drops the entries first, so a
-re-check is always live. Failures are never cached.
+re-check is always live. A read is never destructive: an entry past its two
+minutes is only a **miss** for a normal read, kept so the stale path can still
+use the last reading and say how old it is. Entries are dropped by "Check it
+again", by the self-test, and by a cap that keeps a long session's map bounded
+at 300 entries (the oldest go, never the newest). Failures are never cached.
 
 JSON-RPC goes through the Worker proxy first, then two public RPCs in turn.
 Each endpoint gets up to three tries with exponential backoff (400 ms → 800 ms →

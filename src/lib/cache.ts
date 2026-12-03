@@ -9,9 +9,19 @@
 // Two layers: an in-memory map that always works, and a localStorage mirror
 // for the plain-JSON results so a reload within the TTL is fast too. Anything
 // that cannot be serialised (BigInt amounts) simply stays in memory.
+//
+// A read never deletes what it read. An entry past its TTL is a miss for
+// cacheGet, but it stays put, because cachePeek exists to use the last reading
+// and say how old it is when a live read fails. Only cacheDrop (the "check it
+// again" button) and cacheClear remove entries, plus a cap that keeps a very
+// long session from growing the map without bound.
 
 const PREFIX = 'cf-cache:';
 const memory = new Map<string, { at: number; value: unknown }>();
+
+/** Most entries the in-memory map holds. A wallet scan touches a few hundred
+ *  keys at most; beyond that the oldest are dropped, never the newest. */
+const MAX_ENTRIES = 300;
 
 interface Store {
   getItem(key: string): string | null;
@@ -29,13 +39,14 @@ function storage(): Store | null {
   }
 }
 
+/** A fresh entry, or null when there is none or it is past its TTL. An entry
+ *  past its TTL is only a miss here: it is kept, so cachePeek can still use
+ *  the last reading and say how old it is. */
 export function cacheGet<T>(key: string, ttlMs: number): T | null {
   const now = Date.now();
   const local = memory.get(key);
   if (local != null) {
-    if (now - local.at <= ttlMs) return local.value as T;
-    memory.delete(key);
-    return null;
+    return now - local.at <= ttlMs ? (local.value as T) : null;
   }
   const store = storage();
   if (store == null) return null;
@@ -44,10 +55,7 @@ export function cacheGet<T>(key: string, ttlMs: number): T | null {
     if (raw == null) return null;
     const parsed = JSON.parse(raw) as { at?: number; value?: unknown };
     if (typeof parsed.at !== 'number') return null;
-    if (now - parsed.at > ttlMs) {
-      store.removeItem(PREFIX + key);
-      return null;
-    }
+    if (now - parsed.at > ttlMs) return null;
     return (parsed.value ?? null) as T | null;
   } catch {
     return null;
@@ -56,13 +64,31 @@ export function cacheGet<T>(key: string, ttlMs: number): T | null {
 
 export function cacheSet(key: string, value: unknown): void {
   const at = Date.now();
-  memory.set(key, { at, value });
   const store = storage();
+  memory.set(key, { at, value });
+  trim(store);
   if (store == null) return;
   try {
     store.setItem(PREFIX + key, JSON.stringify({ at, value }));
   } catch {
     // BigInt, quota, or a locked store: the memory copy is enough.
+  }
+}
+
+/** Keep the in-memory map bounded without touching entries that are still
+ *  useful: only the oldest go, and their mirror goes with them. */
+function trim(store: Store | null): void {
+  if (memory.size <= MAX_ENTRIES) return;
+  const oldest = [...memory.entries()].sort((a, b) => a[1].at - b[1].at);
+  const drop = memory.size - MAX_ENTRIES / 2;
+  for (let i = 0; i < drop; i += 1) {
+    const key = oldest[i][0];
+    memory.delete(key);
+    try {
+      store?.removeItem(PREFIX + key);
+    } catch {
+      // nothing to do
+    }
   }
 }
 
