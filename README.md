@@ -60,9 +60,13 @@ verify" step, a recovery phrase, a wallet address already filled in — and says
 in plain words how a drain works and what to do if you already connected. The
 wallet check reads the SPL approvals on the token accounts: an approval that
 can move the whole balance, or an account someone else can close, is reported as
-a drain risk with how to revoke it. Approvals are read for up to 25 token
-accounts, four at a time (the largest first), and any token whose approval was
-not read is called **unverified**, never "nothing can move it". A Token-2022
+a drain risk with how to revoke it. Approvals are read for **every** token
+account Jupiter names (up to 200) with `getMultipleAccounts`, 100 per request —
+a wallet holding 95 tokens is covered completely, not only its largest 25. Until
+the Worker is redeployed with that method, it falls back to one read per account
+for the largest 25, and every token whose approval was still not read is called
+**unverified**, never "nothing can move it" (the report says how many of how many
+were read). A Token-2022
 Permanent Delegate on a token is called out as a way for a third party to move
 your balance.
 

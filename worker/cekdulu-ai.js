@@ -210,6 +210,7 @@ const RPC_ENDPOINTS = [
 const RPC_METHODS = new Set([
   "getTokenAccountsByOwner",
   "getAccountInfo",
+  "getMultipleAccounts",
   "getTokenSupply",
   "getTokenLargestAccounts",
 ]);

@@ -37,6 +37,7 @@ import {
 } from '../src/lib/walletscan';
 import { abortError, canRetry, classifyFailure } from '../src/lib/net';
 import { cacheClear, cacheGet, cachePeek, cacheSet } from '../src/lib/cache';
+import { readApprovalAnswers, readApprovalEntry } from '../src/lib/approvalread';
 import { supplyFromMint } from '../src/lib/supply';
 import { probeInput } from '../src/lib/probe';
 import { templateExplainToken } from '../src/lib/ai';
@@ -1395,6 +1396,17 @@ check(
 cacheClear();
 cacheSet('self-test', { v: 1 });
 check('a cached read comes back', cacheGet<{ v: number }>('self-test', 60_000)?.v === 1);
+// A read past the TTL is a miss, but it must NOT evict: jupiterHoldings calls
+// cacheGet first, and the stale path may only use the last reading if that
+// entry is still there. This check runs the miss first for that reason.
+check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
+check(
+  'an expired read does not evict the entry a stale fallback needs',
+  (() => {
+    const peek = cachePeek<{ v: number }>('self-test', 60_000);
+    return peek?.value.v === 1 && peek.ageMs >= 0;
+  })(),
+);
 // A failed live read may use the last reading, but only while it is recent:
 // an old reading is not passed off as today's holdings.
 check(
@@ -1405,8 +1417,72 @@ check(
   })(),
 );
 check('a read past the stale window is not reused', cachePeek('self-test', -1) === null);
-check('a read past its TTL is gone', cacheGet('self-test', -1) === null);
 cacheClear();
+
+// ---------- Approvals from a jsonParsed answer ----------
+
+const approvedEntry = {
+  data: {
+    parsed: {
+      type: 'account',
+      info: {
+        owner: 'Owner111',
+        delegate: 'Drainer222',
+        tokenAmount: { decimals: 6 },
+        delegatedAmount: { amount: '1500000' },
+      },
+    },
+  },
+};
+const approved = readApprovalEntry(approvedEntry);
+check(
+  'a delegated balance is read with its amount',
+  approved?.delegate === 'Drainer222' && approved.delegatedAmount === 1.5,
+  JSON.stringify(approved),
+);
+check('an approval without a close authority is not closable', approved?.closable === false);
+const closableEntry = readApprovalEntry({
+  data: { parsed: { type: 'account', info: { owner: 'Owner111', closeAuthority: 'Drainer222' } } },
+});
+check(
+  'another close authority is closable',
+  closableEntry?.closable === true && closableEntry.delegate === null,
+  JSON.stringify(closableEntry),
+);
+check(
+  'the owner closing its own account is not a risk',
+  readApprovalEntry({
+    data: { parsed: { type: 'account', info: { owner: 'Owner111', closeAuthority: 'Owner111' } } },
+  })?.closable === false,
+);
+check(
+  'an unlimited approval has no amount',
+  readApprovalEntry({ data: { parsed: { type: 'account', info: { delegate: 'Drainer222' } } } })
+    ?.delegatedAmount === null,
+);
+check(
+  'an answer that is not a token account is unreadable',
+  readApprovalEntry(null) === null &&
+    readApprovalEntry({ data: ['bytes', 'base64'] }) === null &&
+    readApprovalEntry({ data: { parsed: { type: 'mint', info: {} } } }) === null,
+);
+const batch = readApprovalAnswers([
+  approvedEntry,
+  null,
+  { data: { parsed: { type: 'account', info: { closeAuthority: 'Drainer333' } } } },
+]);
+check(
+  'a batch keeps the order and a missing slot stays unreadable',
+  batch?.length === 3 &&
+    batch[0]?.delegate === 'Drainer222' &&
+    batch[1] === null &&
+    batch[2]?.closable === true,
+  JSON.stringify(batch),
+);
+check(
+  'a batch answer that is not an array is unreadable',
+  readApprovalAnswers({}) === null && readApprovalAnswers(null) === null,
+);
 
 // The supply is read off the mint answer instead of a second request.
 check('the mint supply becomes base units', supplyFromMint('1000000') === 1_000_000n);

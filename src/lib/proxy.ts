@@ -14,6 +14,11 @@ import {
 } from './sellquote';
 import { cacheGet, cachePeek, cacheSet, cached } from './cache';
 import {
+  readApprovalAnswers,
+  readApprovalEntry,
+  type ApprovalRead,
+} from './approvalread';
+import {
   abortError,
   canRetry,
   classifyFailure,
@@ -868,12 +873,17 @@ const JUPITER_HOLDINGS = [
   'https://api.jup.ag/ultra/v1/holdings/',
 ];
 
-/** How many token accounts get their approvals read: a wallet usually holds
- *  well under this, so most wallets are covered completely, and the rest are
- *  said to be unverified instead of being called safe. */
+/** How many token accounts get their approvals read when only the single read
+ *  is available: a wallet usually holds well under this, and the rest are said
+ *  to be unverified instead of being called safe. */
 export const APPROVAL_LIMIT = 25;
-/** How many approval reads are in flight at once: four keeps a public RPC happy
- *  while still finishing a wallet in a couple of seconds. */
+/** How many accounts one getMultipleAccounts request reads (the RPC maximum),
+ *  and the most this check reads in total: 200 accounts covers every wallet a
+ *  phone user has, in two requests. */
+const APPROVAL_BATCH = 100;
+const APPROVAL_TOTAL = 200;
+/** How many single approval reads are in flight at once: four keeps a public RPC
+ *  happy while still finishing a wallet in a couple of seconds. */
 const APPROVAL_CONCURRENCY = 4;
 
 interface JupiterHoldingEntry {
@@ -969,7 +979,7 @@ async function jupiterHoldings(
 async function readApproval(
   address: string,
   opts: ReadOptions,
-): Promise<{ delegate: string | null; delegatedAmount: number | null; closable: boolean } | null> {
+): Promise<ApprovalRead | null> {
   try {
     const res = await rpcRead<JsonParsedAccount>(
       'getAccountInfo',
@@ -977,40 +987,35 @@ async function readApproval(
       `acct-json:${address}`,
       opts,
     );
-    const data = res.value?.data;
-    if (data == null || Array.isArray(data)) return null;
-    const info = data.parsed.info as {
-      owner?: string;
-      delegate?: string;
-      closeAuthority?: string;
-      tokenAmount?: { decimals?: number };
-      delegatedAmount?: { amount?: string };
-    };
-    const decimals = info.tokenAmount?.decimals;
-    const raw = info.delegatedAmount?.amount;
-    const delegate = typeof info.delegate === 'string' ? info.delegate : null;
-    const delegatedAmount =
-      delegate != null &&
-      typeof raw === 'string' &&
-      typeof decimals === 'number' &&
-      /^[0-9]+$/.test(raw)
-        ? Number(raw) / 10 ** decimals
-        : null;
-    const closeAuthority = typeof info.closeAuthority === 'string' ? info.closeAuthority : null;
-    const accountOwner = typeof info.owner === 'string' ? info.owner : null;
-    return {
-      delegate,
-      delegatedAmount,
-      closable: closeAuthority != null && closeAuthority !== accountOwner,
-    };
+    return readApprovalEntry(res.value);
   } catch {
     return null;
   }
 }
 
-/** Read the approvals for the largest tokens, four at a time. Returns how many
- *  tokens got theirs read, and how many did not — an unread approval is
- *  unverified, never "nothing can move it". */
+/** The approvals on up to 100 token accounts in ONE request. Null when the
+ *  method is refused (a Worker that predates it), so the caller can fall back
+ *  to reading them one at a time. */
+async function readApprovalsBatch(
+  addresses: string[],
+  opts: ReadOptions,
+): Promise<(ApprovalRead | null)[] | null> {
+  try {
+    const res = await rpcRead<{ value?: unknown }>(
+      'getMultipleAccounts',
+      [addresses, { encoding: 'jsonParsed', commitment: 'confirmed' }],
+      `accts-json:${addresses.length}:${addresses[0] ?? ''}`,
+      opts,
+    );
+    return readApprovalAnswers(res.value);
+  } catch {
+    return null;
+  }
+}
+
+/** Read the approvals for every token account Jupiter named, up to 200, in
+ *  batches of 100. Returns how many tokens got theirs read, and how many did
+ *  not — an unread approval is unverified, never "nothing can move it". */
 async function readApprovals(
   tokens: WalletToken[],
   opts: ReadOptions,
@@ -1018,30 +1023,59 @@ async function readApprovals(
   const pending: { token: WalletToken; account: string }[] = [];
   for (const token of tokens) {
     for (const account of token.accounts) {
-      if (pending.length >= APPROVAL_LIMIT) break;
+      if (pending.length >= APPROVAL_TOTAL) break;
       pending.push({ token, account });
     }
-    if (pending.length >= APPROVAL_LIMIT) break;
+    if (pending.length >= APPROVAL_TOTAL) break;
   }
+
   const readTokens = new Set<WalletToken>();
-  let next = 0;
-  const lane = async (): Promise<void> => {
-    while (next < pending.length) {
-      const item = pending[next];
-      next += 1;
-      const approval = await readApproval(item.account, opts);
-      if (approval == null) continue;
-      readTokens.add(item.token);
-      if (approval.delegate != null) {
-        item.token.delegate = approval.delegate;
-        item.token.delegatedAmount = approval.delegatedAmount;
-      }
-      item.token.closable = item.token.closable || approval.closable;
+  const apply = (token: WalletToken, approval: ApprovalRead): void => {
+    readTokens.add(token);
+    if (approval.delegate != null) {
+      token.delegate = approval.delegate;
+      token.delegatedAmount = approval.delegatedAmount;
     }
+    token.closable = token.closable || approval.closable;
   };
-  await Promise.all(
-    Array.from({ length: Math.min(APPROVAL_CONCURRENCY, pending.length) }, lane),
-  );
+
+  // One request per 100 accounts, so a wallet holding 95 tokens is covered
+  // completely instead of only its largest 25.
+  let batched = true;
+  for (let start = 0; start < pending.length; start += APPROVAL_BATCH) {
+    const slice = pending.slice(start, start + APPROVAL_BATCH);
+    const answers = await readApprovalsBatch(
+      slice.map((item) => item.account),
+      opts,
+    );
+    if (answers == null) {
+      batched = false;
+      break;
+    }
+    slice.forEach((item, index) => {
+      const approval = answers[index];
+      if (approval != null) apply(item.token, approval);
+    });
+  }
+
+  if (!batched) {
+    // The batch method is not available yet (the Worker needs the redeploy):
+    // fall back to one read per account, the largest first, capped honestly.
+    const queue = pending.slice(0, APPROVAL_LIMIT);
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      while (next < queue.length) {
+        const item = queue[next];
+        next += 1;
+        const approval = await readApproval(item.account, opts);
+        if (approval != null) apply(item.token, approval);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(APPROVAL_CONCURRENCY, queue.length) }, lane),
+    );
+  }
+
   const read = tokens.filter((token) => readTokens.has(token)).length;
   return { read, unverified: tokens.length - read };
 }
