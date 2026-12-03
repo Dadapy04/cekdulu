@@ -5,8 +5,10 @@
 import { fetchDexPrices, getWalletTokens } from './proxy';
 import { scanToken } from './scan';
 import {
+  drainRisk,
   rankHoldings,
   summariseWallet,
+  type DrainReport,
   type Holding,
   type ScoredHolding,
   type WalletSummary,
@@ -23,6 +25,8 @@ export interface WalletReport {
   /** The holdings that were checked, in the order they were checked. */
   rows: ScoredHolding[];
   summary: WalletSummary;
+  /** Approvals that would let someone else move the balance. */
+  drain: DrainReport;
   note: string | null;
 }
 
@@ -77,6 +81,7 @@ export async function scanWallet(
     holdings: ranked,
     rows,
     summary: summariseWallet(rows),
+    drain: drainRisk(holdings),
     note:
       ranked.length > targets.length
         ? `Checked the ${targets.length} largest of ${ranked.length} tokens this wallet holds; the rest are not scored.`

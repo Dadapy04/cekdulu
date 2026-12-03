@@ -155,6 +155,9 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               ) : (
                 <span className="badge neutral">No token could be scored</span>
               )}
+              {report.drain.level !== 'none' && (
+                <span className="badge risk">Approvals active</span>
+              )}
             </div>
           </div>
 
@@ -176,6 +179,41 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               <div className="v">{report.summary.counts.unscored}</div>
             </div>
           </div>
+
+          <h3>Can someone else move these tokens?</h3>
+          {report.drain.level === 'none' ? (
+            <p className="hint" style={{ marginBottom: 8 }}>
+              {report.drain.summary} A drainer needs a signature from you first.
+            </p>
+          ) : (
+            <>
+              <span className={`badge ${report.drain.level === 'high' ? 'risk' : 'caution'}`}>
+                {report.drain.level === 'high' ? 'An approval can empty it' : 'Approval active'}
+              </span>
+              <p className="hint" style={{ marginBottom: 6 }}>
+                {report.drain.summary}
+              </p>
+              {report.drain.approvals.map((approval) => (
+                <div className="holder-row" key={approval.mint}>
+                  <span>
+                    {short(approval.mint)}
+                    <br />
+                    <span className="mono">→ {short(approval.delegate)}</span>
+                  </span>
+                  <span>
+                    {approval.coversAll
+                      ? 'whole balance'
+                      : fmtTokens(approval.delegatedAmount)}
+                  </span>
+                </div>
+              ))}
+              <p className="warn-hint">
+                An approval is how a drainer moves funds without asking you again. Open your
+                wallet app&apos;s connected-apps or approvals list and revoke anything you do not
+                recognise — then move what is left to a new wallet.
+              </p>
+            </>
+          )}
 
           <h3>Tokens held</h3>
           {report.holdings.slice(0, HOLDING_ROWS).map((holding) => {

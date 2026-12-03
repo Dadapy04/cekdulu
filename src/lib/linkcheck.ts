@@ -2,8 +2,13 @@
 //
 // This is a HEURISTIC check — it looks at patterns in the address
 // itself (suspicious TLD, punycode, shortener, IP host, lookalike
-// characters, brand-impersonation keywords). It is NOT a verdict from
-// a security vendor and cannot see what the page behind the link does.
+// characters, brand-impersonation keywords) and at the shape of the
+// funnel a wallet drainer needs (connect / approve / "verify" /
+// recovery phrase / an address already filled in). It is NOT a verdict
+// from a security vendor and cannot see what the page behind the link
+// does.
+
+import { isBase58Pubkey } from './mintinput';
 
 export interface LinkFlag {
   level: 'high' | 'medium' | 'low';
@@ -17,6 +22,9 @@ export interface LinkCheck {
   verdict: 'Safe' | 'Caution' | 'High Risk';
   riskScore: number;
   flags: LinkFlag[];
+  /** True when the link shows a wallet-drainer pattern: it wants a connect,
+   *  an approval, a recovery phrase, or arrives with an address filled in. */
+  drainRisk: boolean;
   checkedAt: string;
 }
 
@@ -47,6 +55,27 @@ const LURE_WORDS = [
   'airdrop', 'giveaway', 'claim', 'bonus', 'reward', 'verify', 'wallet',
   'seed', 'mnemonic', 'free', 'pump', 'gift', 'prize',
 ];
+
+// A wallet drainer has to get you to do one of these before it can take
+// anything: connect, approve, "verify", or hand over a recovery phrase. The
+// words are the funnel, not proof on their own.
+const DRAIN_INTENT_WORDS = new Set([
+  'connect', 'connectwallet', 'approve', 'approval', 'claim', 'verify',
+  'validate', 'sync', 'restore', 'unlock', 'eligibility', 'migrate',
+  'migration', 'rewards', 'reward',
+]);
+
+// Free hosting that drainer kits are often served from. Not proof of anything
+// by itself, so it is only ever a note.
+const FREE_HOSTING = [
+  'vercel.app', 'pages.dev', 'web.app', 'firebaseapp.com', 'netlify.app',
+  'workers.dev', 'glitch.me', 'repl.co', 'surge.sh', 'weebly.com',
+];
+
+// Query keys a drainer uses to arrive with a wallet address already in it.
+const WALLET_QUERY_KEYS = new Set([
+  'wallet', 'address', 'account', 'to', 'pubkey', 'recipient', 'receiver', 'sol',
+]);
 
 const OFFICIAL_DOMAINS = new Set([
   'metamask.io', 'phantom.app', 'solana.com', 'binance.com', 'coinbase.com',
@@ -152,6 +181,42 @@ export function checkLink(raw: string): LinkCheck {
       add('low', 'Lure word in the domain', `The domain contains "${lureHit}" — the kind of word used to pull people into a fake giveaway or wallet check.`, 12);
     }
   }
+  // ---- Wallet-drainer patterns ----
+  // A drainer cannot take anything without a step you take: connecting,
+  // approving, or handing over a phrase. These look at that funnel.
+  const route = `${u.pathname}${u.search}${u.hash}`.toLowerCase();
+  const routeWords = route.split(/[^a-z]+/);
+  const intentWord = [...DRAIN_INTENT_WORDS].find((word) => routeWords.includes(word)) ?? null;
+  const wantsSeed = routeWords.some((word) =>
+    ['seed', 'mnemonic', 'phrase', 'privatekey', 'secret'].includes(word),
+  );
+  let prefilledWallet = false;
+  u.searchParams.forEach((value, key) => {
+    if (WALLET_QUERY_KEYS.has(key.toLowerCase()) && isBase58Pubkey(value.trim())) {
+      prefilledWallet = true;
+    }
+  });
+  let drain = false;
+  if (wantsSeed && !official) {
+    drain = true;
+    add('high', 'Asks for a recovery phrase', 'The link asks for a seed, recovery phrase or private key. No real app, wallet or support agent ever needs it — whoever gets it owns your wallet, and no check can undo that.', 45);
+  }
+  if (prefilledWallet && !official) {
+    drain = true;
+    add('medium', 'A wallet address is already in the link', 'The address arrives already filled in — the "you have been chosen" pattern a drainer uses to make the page feel personal.', 15);
+  }
+  if (official && prefilledWallet) {
+    add('low', 'A wallet address is in the link', 'The official domain helps, but a link that arrives with an address in it is still worth reading before you connect anything.', 5);
+  }
+  if (intentWord != null && !official) {
+    drain = true;
+    add('medium', 'A step that wants your wallet', `The link goes to a "${intentWord}" step. Connect, claim, verify and approval steps are how a drainer gets permission — a real site never needs your wallet just to show you something.`, 18);
+  }
+  const hostBare = host.replace(/^www\./, '');
+  if (FREE_HOSTING.some((suffix) => hostBare === suffix || hostBare.endsWith(`.${suffix}`))) {
+    add('low', 'Hosted on a free site builder', 'Free hosting is not proof of anything, but drainer kits are often served from it because it is anonymous and quick to set up.', 6);
+  }
+
   // Plain http (no TLS).
   if (u.protocol === 'http:') {
     add('medium', 'No HTTPS', 'The connection is not encrypted — anything you send can be intercepted.', 10);
@@ -189,6 +254,7 @@ export function checkLink(raw: string): LinkCheck {
     host,
     verdict,
     riskScore: Math.min(100, risk),
+    drainRisk: drain,
     flags: flags.sort((a, b) => {
       const rank = { high: 0, medium: 1, low: 2 };
       return rank[a.level] - rank[b.level];

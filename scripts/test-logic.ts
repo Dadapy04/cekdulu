@@ -28,6 +28,7 @@ import { clusterHolders, concentrationBand, type HolderFact } from '../src/lib/b
 import { classifyTokenStatus, statusEvidence, statusLabel, summariseCreator } from '../src/lib/creator';
 import { lockLabel, lpLockState, pctOf } from '../src/lib/lockproof';
 import {
+  drainRisk,
   rankHoldings,
   summariseWallet,
   verdictForScore,
@@ -67,8 +68,8 @@ const LINK_CASES: { input: string; verdict: string }[] = [
   { input: 'https://github.com/solana-labs', verdict: 'Safe' },
   { input: 'https://pump.fun/coin/abc', verdict: 'Safe' },
   { input: 'https://bit.ly/claim-now', verdict: 'Caution' },
-  { input: 'https://airdrop-solana-free.xyz/claim', verdict: 'Caution' },
-  { input: 'https://phantom-wallet-verify.top/seed', verdict: 'Caution' },
+  { input: 'https://airdrop-solana-free.xyz/claim', verdict: 'High Risk' },
+  { input: 'https://phantom-wallet-verify.top/seed', verdict: 'High Risk' },
   { input: 'http://192.168.1.10/login', verdict: 'High Risk' },
   { input: 'https://phantom-wallet-verify-login.top/seed', verdict: 'High Risk' },
   { input: '[solana.com](https://scammer.xyz)', verdict: 'High Risk' },
@@ -99,6 +100,35 @@ try {
 } catch {
   check('garbage input is rejected', true);
 }
+
+// ---------- Wallet-drainer link patterns ----------
+
+const drainLink = checkLink(
+  'https://earn-sol-rewards.xyz/claim?wallet=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+);
+check(
+  'a claim link with an address already in it is a drain pattern',
+  drainLink.drainRisk && drainLink.verdict === 'High Risk',
+  `${drainLink.verdict} ${drainLink.riskScore}`,
+);
+const seedLink = checkLink('https://restore-wallet.top/recovery-phrase');
+check(
+  'a link that asks for a recovery phrase is a drain attempt',
+  seedLink.drainRisk && /recovery phrase/i.test(seedLink.flags[0]?.label ?? ''),
+  seedLink.flags[0]?.label,
+);
+const officialConnect = checkLink('https://solana.com/connect');
+check(
+  'an official domain is never called a drainer',
+  !officialConnect.drainRisk && officialConnect.verdict === 'Safe',
+  `${officialConnect.verdict} ${officialConnect.riskScore}`,
+);
+const freeHost = checkLink('https://my-project.vercel.app/about');
+check(
+  'free hosting is a note, not a drain verdict',
+  !freeHost.drainRisk && freeHost.riskScore === 6,
+  String(freeHost.riskScore),
+);
 
 // ---------- Formatting ----------
 
@@ -251,6 +281,7 @@ function baseCheck(riskScore: number): LinkCheck {
     verdict: riskScore >= 40 ? 'High Risk' : riskScore >= 15 ? 'Caution' : 'Safe',
     riskScore,
     flags: [],
+    drainRisk: false,
     checkedAt: new Date(0).toISOString(),
   };
 }
@@ -413,6 +444,7 @@ const linkCard = linkCardModel({
     { level: 'medium', label: 'Suspicious domain extension', detail: 'y' },
     { level: 'low', label: 'Very long address', detail: 'z' },
   ],
+  drainRisk: false,
   checkedAt: new Date(0).toISOString(),
 });
 check('the card takes the verdict colour', linkCard.color === '#ef4444', linkCard.color);
@@ -1225,6 +1257,24 @@ check(
 check('never more than four steps', crowded.length === 4, String(crowded.length));
 
 check(
+  'a permanent delegate is called a drain risk',
+  nextSteps(
+    {
+      ...calmScan,
+      token2022: { is2022: true, penalty: 15, found: ['Permanent Delegate'] },
+    } as unknown as TokenScan,
+    null,
+  )[0].action === 'Assume these tokens can be taken from your wallet',
+  nextSteps(
+    {
+      ...calmScan,
+      token2022: { is2022: true, penalty: 15, found: ['Permanent Delegate'] },
+    } as unknown as TokenScan,
+    null,
+  )[0].action,
+);
+
+check(
   'a pending deep check never claims the token is clean',
   nextSteps(calmScan, null, true)[0].action === 'Waiting on the deeper checks',
   nextSteps(calmScan, null, true)[0].action,
@@ -1239,6 +1289,44 @@ check(
   'an unread holder table is never called healthy',
   nextSteps(unverifiedHoldersScan, null)[0].because.includes('unverified'),
   nextSteps(unverifiedHoldersScan, null)[0].because,
+);
+
+// ---------- Drain risk on a wallet's token accounts ----------
+
+const cleanDrain = drainRisk([
+  { mint: 'A', amount: 100, delegate: null, delegatedAmount: null, closable: false },
+]);
+check(
+  'no approval is reported as nothing to drain',
+  cleanDrain.level === 'none' && cleanDrain.approvals.length === 0,
+  cleanDrain.summary,
+);
+
+const wholeApproval = drainRisk([
+  { mint: 'A', amount: 100, delegate: 'DRAINER', delegatedAmount: null, closable: false },
+]);
+check(
+  'an unlimited approval is urgent',
+  wholeApproval.level === 'high' && wholeApproval.approvals[0].coversAll,
+  wholeApproval.summary,
+);
+
+const partialApproval = drainRisk([
+  { mint: 'A', amount: 100, delegate: 'DRAINER', delegatedAmount: 10, closable: false },
+]);
+check(
+  'a partial approval is a warning, not an emergency',
+  partialApproval.level === 'medium' && !partialApproval.approvals[0].coversAll,
+  partialApproval.summary,
+);
+
+const closableAccount = drainRisk([
+  { mint: 'A', amount: 1, delegate: null, delegatedAmount: null, closable: true },
+]);
+check(
+  'an account someone else can close is urgent',
+  closableAccount.level === 'high' && closableAccount.closable === 1,
+  closableAccount.summary,
 );
 
 // ---------- Recent-check store (no storage available under Node) ----------

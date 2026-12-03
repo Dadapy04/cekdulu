@@ -501,17 +501,24 @@ export interface WalletToken {
   mint: string;
   /** Whole tokens, from the account's own decimals. */
   amount: number;
+  /** An address this account has been approved for (an SPL delegate). */
+  delegate: string | null;
+  /** How much the delegate may move, in whole tokens; null with a delegate
+   *  means it was approved for everything. */
+  delegatedAmount: number | null;
+  /** True when another address can close the account and take its rent. */
+  closable: boolean;
 }
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
-/** Every token a wallet holds with a non-zero balance.
- *  getTokenAccountsByOwner is not one of the methods the project's Worker
- *  proxy allows, so this reads the public RPC directly. Null when no read
- *  answered — the wallet check then says so instead of showing nothing. */
+/** Every token a wallet holds with a non-zero balance, with any approval a
+ *  drainer could use. getTokenAccountsByOwner is not one of the methods the
+ *  project's Worker proxy allows, so this reads the public RPC directly. Null
+ *  when no read answered, so the caller says so instead of showing nothing. */
 export async function getWalletTokens(owner: string): Promise<WalletToken[] | null> {
-  const merged = new Map<string, number>();
+  const merged = new Map<string, WalletToken>();
   let answered = false;
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
     try {
@@ -528,7 +535,14 @@ export async function getWalletTokens(owner: string): Promise<WalletToken[] | nu
             account?: {
               data?: {
                 parsed?: {
-                  info?: { mint?: string; tokenAmount?: { amount?: string; decimals?: number } };
+                  info?: {
+                    mint?: string;
+                    owner?: string;
+                    delegate?: string;
+                    closeAuthority?: string;
+                    tokenAmount?: { amount?: string; decimals?: number };
+                    delegatedAmount?: { amount?: string };
+                  };
                 };
               };
             };
@@ -540,14 +554,37 @@ export async function getWalletTokens(owner: string): Promise<WalletToken[] | nu
         if (typeof mint !== 'string' || typeof raw !== 'string') continue;
         if (typeof decimals !== 'number' || !/^[0-9]+$/.test(raw)) continue;
         const amount = Number(raw) / 10 ** decimals;
-        if (amount > 0) merged.set(mint, (merged.get(mint) ?? 0) + amount);
+        if (!(amount > 0)) continue;
+
+        const delegate = typeof info?.delegate === 'string' ? info.delegate : null;
+        const delegatedRaw = info?.delegatedAmount?.amount;
+        const delegatedAmount =
+          typeof delegatedRaw === 'string' && /^[0-9]+$/.test(delegatedRaw)
+            ? Number(delegatedRaw) / 10 ** decimals
+            : null;
+        const closeAuthority =
+          typeof info?.closeAuthority === 'string' ? info.closeAuthority : null;
+        const accountOwner = typeof info?.owner === 'string' ? info.owner : null;
+        const closable = closeAuthority != null && closeAuthority !== accountOwner;
+
+        const existing = merged.get(mint);
+        if (existing == null) {
+          merged.set(mint, { mint, amount, delegate, delegatedAmount, closable });
+        } else {
+          existing.amount += amount;
+          if (existing.delegate == null && delegate != null) {
+            existing.delegate = delegate;
+            existing.delegatedAmount = delegatedAmount;
+          }
+          existing.closable = existing.closable || closable;
+        }
       }
     } catch {
       // Keep going: the other token program may still answer.
     }
   }
   if (!answered) return null;
-  return [...merged.entries()].map(([mint, amount]) => ({ mint, amount }));
+  return [...merged.values()];
 }
 
 /** Latest USD price for a batch of mints, in one DexScreener request.

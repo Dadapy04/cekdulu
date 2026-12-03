@@ -106,3 +106,82 @@ export function summariseWallet(rows: ScoredHolding[]): WalletSummary {
     totalValueUsd,
   };
 }
+
+
+// ---------- Drain risk: can someone else move these tokens? ----------
+
+export interface HeldToken {
+  mint: string;
+  amount: number;
+  delegate: string | null;
+  delegatedAmount: number | null;
+  closable: boolean;
+}
+
+export interface DrainApproval {
+  mint: string;
+  delegate: string;
+  /** How much the approval can move; null when it is unlimited. */
+  delegatedAmount: number | null;
+  /** True when the approval covers the whole balance. */
+  coversAll: boolean;
+}
+
+export interface DrainReport {
+  approvals: DrainApproval[];
+  /** Accounts another address can close, taking their rent. */
+  closable: number;
+  level: 'high' | 'medium' | 'none';
+  summary: string;
+}
+
+/** Read the approvals off the token accounts.
+ *
+ *  This is the drain vector a rug check cannot see: an SPL "approve" lets
+ *  another address move a balance without asking again, and a drainer's whole
+ *  job is to get that one signature. An approval covering the whole balance,
+ *  or an account someone else can close, is as bad as it gets. */
+export function drainRisk(tokens: HeldToken[]): DrainReport {
+  const approvals: DrainApproval[] = tokens
+    .filter((token) => token.delegate != null)
+    .map((token) => ({
+      mint: token.mint,
+      delegate: token.delegate ?? '',
+      delegatedAmount: token.delegatedAmount,
+      coversAll:
+        token.delegatedAmount == null || (token.amount > 0 && token.delegatedAmount >= token.amount),
+    }));
+  const closable = tokens.filter((token) => token.closable).length;
+
+  if (approvals.length === 0 && closable === 0) {
+    return {
+      approvals,
+      closable,
+      level: 'none',
+      summary:
+        'No approval is active on these token accounts — nothing here can move them without a new signature from you.',
+    };
+  }
+
+  const whole = approvals.filter((approval) => approval.coversAll).length;
+  const sentences: string[] = [];
+  if (approvals.length > 0) {
+    sentences.push(
+      `${approvals.length} token account${approvals.length === 1 ? ' is' : 's are'} approved to another address` +
+        (whole > 0
+          ? `, and ${whole === 1 ? 'it covers' : 'they cover'} the whole balance`
+          : ''),
+    );
+  }
+  if (closable > 0) {
+    sentences.push(
+      `${closable} account${closable === 1 ? '' : 's'} can be closed by another address`,
+    );
+  }
+  return {
+    approvals,
+    closable,
+    level: whole > 0 || closable > 0 ? 'high' : 'medium',
+    summary: `${sentences.join(' · ')}. If you did not set that up yourself, it is a drain waiting to happen.`,
+  };
+}

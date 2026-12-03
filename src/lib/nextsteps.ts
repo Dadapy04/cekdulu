@@ -58,6 +58,24 @@ export function nextSteps(
     });
   }
 
+  // A Token-2022 delegate can move the balance itself — that is a drain, not
+  // a rug, and it belongs before anything about the market.
+  if (scan.token2022?.is2022 === true && scan.token2022.found.includes('Permanent Delegate')) {
+    steps.push({
+      level: 'high',
+      action: 'Assume these tokens can be taken from your wallet',
+      because:
+        'A Token-2022 Permanent Delegate lets a third party move or burn your balance without your signature.',
+    });
+  } else if (scan.token2022?.is2022 === true && scan.token2022.found.includes('Transfer Hook')) {
+    steps.push({
+      level: 'medium',
+      action: 'Expect a hidden rule on every transfer',
+      because:
+        'A Token-2022 Transfer Hook runs code on each transfer — it can block selling or redirect the funds.',
+    });
+  }
+
   // Who can still change the supply or freeze a balance.
   if (!scan.mintAuthorityRevoked && !scan.freezeAuthorityRevoked) {
     steps.push({

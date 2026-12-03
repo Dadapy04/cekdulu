@@ -286,6 +286,47 @@ export default function LinkTab({
             </>
           )}
 
+          {(check.drainRisk || check.verdict === 'High Risk') && (
+            <>
+              <h3>How a drainer empties a wallet</h3>
+              <ol className="next-steps">
+                <li className="next-step high">
+                  <span className="step-action">It gets you to connect</span>
+                  <span className="step-because">
+                    The page looks like a wallet, an airdrop or a &quot;verify&quot; step, and asks
+                    you to connect yours to continue.
+                  </span>
+                </li>
+                <li className="next-step high">
+                  <span className="step-action">It asks you to sign one approval</span>
+                  <span className="step-because">
+                    That single signature is permission to move your tokens. After it, nothing
+                    else is required from you.
+                  </span>
+                </li>
+                <li className="next-step high">
+                  <span className="step-action">It takes the balance later</span>
+                  <span className="step-because">
+                    Often days later, when the wallet looks quiet. SOL, tokens and NFTs can go in
+                    one transaction, and nobody can reverse it.
+                  </span>
+                </li>
+              </ol>
+              <h3>What to do now</h3>
+              <ul className="reasons">
+                <li>Do not open this link. If you need the site, type its real address yourself.</li>
+                <li>
+                  Never type a recovery phrase anywhere — no app, wallet or support agent ever
+                  needs it.
+                </li>
+                <li>
+                  If you already connected: revoke that site in your wallet app&apos;s
+                  connected-apps list, then move your funds to a new wallet.
+                </li>
+              </ul>
+            </>
+          )}
+
           {fetching && (
             <p className="loading" role="status">
               Checking the live page…

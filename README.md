@@ -54,6 +54,15 @@ came back; without one it says the sell side was tested on a fixed token amount,
 and the cost always reads "0.06% lost" or "0.06% gained", never a bare signed
 number that could be read the wrong way.
 
+**Drain, not only rug.** Money is taken two ways, and the app now covers both.
+The link check looks for the funnel a wallet drainer needs — a "connect / claim /
+verify" step, a recovery phrase, a wallet address already filled in — and says
+in plain words how a drain works and what to do if you already connected. The
+wallet check reads the SPL approvals on every token account: an approval that
+can move the whole balance, or an account someone else can close, is reported as
+a drain risk with how to revoke it. A Token-2022 Permanent Delegate on a token is
+called out as a way for a third party to move your balance.
+
 ### Share links
 
 Every result has a "Copy share link". The link carries only the input, so

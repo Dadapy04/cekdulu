@@ -113,6 +113,15 @@ tell anyone what to buy. It tells them what to check first.
    first sentence, 80-95 words, an ending that loops back to the hook, and
    hashtags that match the verdict.
 
+Both checks also cover the moment money is actually taken, not only the moment a
+price collapses. **Check Link** looks for the funnel a wallet drainer needs —
+connect, approve, "verify", a recovery phrase, a wallet address already filled in
+— explains how a drain works, and says what to do if you already connected.
+**Check a wallet** reads the SPL approvals on every token account, so an approval
+that can move the whole balance (or an account someone else can close) is shown
+with how to revoke it, and a Token-2022 Permanent Delegate is called out as a way
+for a third party to move your tokens.
+
 ## How it is honest
 
 - **No fake scores.** If a fetch fails, the UI shows an error, not an invented
@@ -228,7 +237,7 @@ answer is in English.
 | 0:12 | Open the PYUSD link above | "A regulated stablecoin. Score: zero. Not because it is a scam, but because the issuer keeps the power to mint, freeze, and charge fees. The score shows exactly why." |
 | 0:35 | Scroll the breakdown, then tap "How the score works" | "Every point is explained. No hidden model. If data is missing, it says so and caps the score instead of guessing." |
 | 0:55 | Open the BONK link | "A healthy community token sits right on the line between Safe and Caution. Holder concentration is what holds it back." |
-| 1:10 | Check Link tab, tap "Try: fake airdrop" | "Now a link someone sent you. Two red flags: a cheap .xyz extension and a brand name that is not the brand." |
+| 1:10 | Check Link tab, tap "Try: fake airdrop" | "Now a link someone sent you. Two red flags: a cheap .xyz extension and a brand name that is not the brand — plus a 'claim' step, which is the step a wallet drainer needs." |
 | 1:30 | Paste `[solana.com](https://scam.xyz)` | "If the text says solana.com but the link goes somewhere else, it catches that too." |
 | 1:45 | Make Content tab, tap "Create Script from Check Result" | "One tap turns the result into a Short: a hook, 80 to 95 words, an ending that loops." |
 | 2:00 | Tap "Copy share link", open it in a new tab | "And the result is shareable. The link carries only the input, so the check runs live for whoever opens it." |
