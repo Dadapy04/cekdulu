@@ -121,8 +121,9 @@ export function templateExplainToken(scan: TokenScan): string {
   return lines.join('\n\n');
 }
 
-/** Honest template explanation for a link check. */
-export function templateExplainLink(check: LinkCheck): string {
+/** Honest template explanation for a link check, naming where the link really
+ *  ends up when the redirect chain is known. */
+export function templateExplainLink(check: LinkCheck, destination?: string | null): string {
   const lines: string[] = [];
   if (check.verdict === 'Safe') {
     lines.push(
@@ -136,6 +137,9 @@ export function templateExplainLink(check: LinkCheck): string {
     lines.push(
       `The link ${check.host} shows strong signs of a scam (${check.flags.length} findings). Do not open it, do not log in, do not connect a wallet. Report it and block it.`,
     );
+  }
+  if (destination != null && destination !== check.host) {
+    lines.push(`It really ends up on ${destination}, not on ${check.host}.`);
   }
   if (check.flags.length > 0) {
     lines.push('Main finding: ' + check.flags[0].detail);
@@ -199,9 +203,13 @@ export function contradictsVerdict(verdict: string, text: string): boolean {
 }
 
 /** Explain a link check: AI when available and consistent with the verdict,
- *  template otherwise. */
-export async function explainLink(check: LinkCheck): Promise<AIExplanation> {
-  const destination = check.flags.find((flag) => flag.label.includes('Redirects'));
+ *  template otherwise. `destination` is the host the redirects really land on,
+ *  when the live fetch could follow them: an answer that never names it (live,
+ *  the model said only "a different website") is replaced by the template. */
+export async function explainLink(
+  check: LinkCheck,
+  destination?: string | null,
+): Promise<AIExplanation> {
   const prompt =
     `Answer in English only. Explain this link check in simple English anyone can follow, ` +
     `in at most 4 short sentences. Domain ${check.host}, verdict ${check.verdict}, ` +
@@ -209,17 +217,23 @@ export async function explainLink(check: LinkCheck): Promise<AIExplanation> {
     `The verdict ${check.verdict} is final: never call a ${check.verdict} link safe, ` +
     `trusted or legitimate` +
     (destination != null
-      ? `, and say where the link really ends up when a finding names it`
+      ? `, and say that it really ends up on ${destination}`
       : '') +
     '.';
   const ai = await explainWithAI(prompt);
   if (ai != null) {
-    if (!contradictsVerdict(check.verdict, ai)) return { text: ai, source: 'ai' };
+    const named =
+      destination == null || destination === check.host || ai.includes(destination);
+    if (!contradictsVerdict(check.verdict, ai) && named) {
+      return { text: ai, source: 'ai' };
+    }
     return {
-      text: templateExplainLink(check),
+      text: templateExplainLink(check, destination),
       source: 'template',
-      note: `The AI draft called a ${check.verdict} link safe, so this explanation was written from the check itself instead.`,
+      note: contradictsVerdict(check.verdict, ai)
+        ? `The AI draft called a ${check.verdict} link safe, so this explanation was written from the check itself instead.`
+        : `The AI draft did not name where the link really ends up (${destination}), so this explanation was written from the check itself instead.`,
     };
   }
-  return { text: templateExplainLink(check), source: 'template' };
+  return { text: templateExplainLink(check, destination), source: 'template' };
 }
