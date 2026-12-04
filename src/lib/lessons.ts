@@ -79,7 +79,7 @@ export const LESSONS: Lesson[] = [
     example:
       'A message claims you won tokens. The link looks almost like the real site. It asks for a "recovery phrase" to release the prize.',
     unknown:
-      'Connecting your wallet is not the step that steals money — the signature is. A signing request can look like a simple login, but it can be a transfer approval in disguise. If you cannot explain in one sentence what you are signing, do not sign it.',
+      'Connecting your wallet is not the step that steals money — the signature is. A signing request can look like a simple login, but it can be a transfer approval in disguise. If you cannot explain in one sentence what you are signing, do not sign it. And no real airdrop ever asks for your seed phrase — a site that asks for it is not giving you tokens, it is taking your wallet.',
     rule: 'No real airdrop ever asks for a seed phrase.',
     actions: [{ label: 'Check a link before you open it', tab: 'link' }],
   },
