@@ -474,8 +474,16 @@ select:focus {
   flex: 0 0 auto;
 }
 
+/* The dial's sweep is a CSS animation from the full ring, so the arc is drawn
+   at its real score whenever the animation does not run. */
 .score-ring .arc {
-  transition: stroke-dashoffset 900ms var(--ease);
+  animation: arc-sweep 900ms var(--ease);
+}
+
+@keyframes arc-sweep {
+  from {
+    stroke-dashoffset: var(--full);
+  }
 }
 
 .score-meta {

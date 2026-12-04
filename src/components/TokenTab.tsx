@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { scanToken, type TokenScan, type Verdict } from '../lib/scan';
-import { explainToken, type AIExplanation } from '../lib/ai';
+import { explainToken, templateExplainToken, type AIExplanation } from '../lib/ai';
 import { fmtPct, fmtUsd } from '../lib/format';
 import { classifyFailure, isAbort } from '../lib/net';
 import { probeInput, type Probe } from '../lib/probe';
@@ -12,6 +12,7 @@ import { tokenCardModel } from '../lib/sharecard';
 import { downloadShareCard } from '../lib/sharecardimage';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import { extractMints } from '../lib/mintinput';
+import { DEMO_TOKEN, suggestTokens, type Suggestion } from '../lib/demodata';
 import { classifyInput, pickMatch, rankMatches, rowAgeLabel, type RankedMatch } from '../lib/namesearch';
 import {
   EVM_SCOPE_NOTE,
@@ -150,6 +151,10 @@ export default function TokenTab({
   const [scan, setScan] = useState<TokenScan | null>(null);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
+  // An example result, labelled "Demo data": never written to recent checks,
+  // and a real check replaces it.
+  const [demo, setDemo] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   // The deeper checks run after the score is on screen, so a slow bundle read
   // never delays the number everyone came for.
   const [deep, setDeep] = useState<DeepCheck | null>(null);
@@ -227,6 +232,7 @@ export default function TokenTab({
       return;
     }
     const timer = window.setTimeout(() => {
+      setSuggestions(extractMints(text).length > 0 ? [] : suggestTokens(text, 3));
       if (extractMints(text).length > 0) {
         setHint(probeInput(text, 'token'));
         return;
@@ -282,6 +288,9 @@ export default function TokenTab({
     setInput(v);
     setLoading(true);
     setExplaining(false);
+    // A real check replaces the example, and clears its suggestions.
+    setDemo(false);
+    setSuggestions([]);
     setError(null);
     setScan(null);
     setExplanation(null);
@@ -339,6 +348,29 @@ export default function TokenTab({
         setExplaining(false);
       }
     }
+  }
+
+  /** Show the example result. It is labelled "Demo data", is never saved as a
+   *  recent check, and a real check replaces it. */
+  function showDemo() {
+    ++runId.current;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setEmptyHint(false);
+    setDemo(true);
+    setLoading(false);
+    setExplaining(false);
+    setError(null);
+    setScan(DEMO_TOKEN);
+    setExplanation({ text: templateExplainToken(DEMO_TOKEN), source: 'template' });
+    setDeep(null);
+    setDeepBusy(false);
+    setEvm(null);
+    setEvmBusy(false);
+    setPicker(null);
+    setSearchNote(null);
+    setPair(null);
+    setSuggestions([]);
   }
 
   /** The slower half of a check: holder groups, and whatever else the deeper
@@ -672,6 +704,27 @@ export default function TokenTab({
             Clear the box
           </button>
         )}
+        {suggestions.length > 0 && (
+          <div className="chips" style={{ marginTop: 8 }}>
+            {suggestions.map((s) => (
+              <button
+                key={s.symbol}
+                type="button"
+                className="chip chip-btn"
+                disabled={loading}
+                onClick={() => {
+                  setInput(s.address);
+                  void run(s.address);
+                }}
+                title={`${s.name} on ${s.chain}`}
+              >
+                <span className="chip-label">
+                  {s.symbol} · {s.chain}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <button
           className="btn"
           disabled={loading}
@@ -688,6 +741,9 @@ export default function TokenTab({
             Try: PYUSD
           </button>
         </div>
+        <button className="btn secondary" disabled={loading} onClick={showDemo}>
+          Demo: an example result
+        </button>
         <label htmlFor="compare-input">Compare with (optional)</label>
         <input
           id="compare-input"
@@ -1014,6 +1070,9 @@ export default function TokenTab({
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
                 <span className="badge neutral">Capped at 79 — holders unverified</span>
+              )}
+              {demo && (
+                <span className="badge neutral">Demo data — not a live check</span>
               )}
               {drop > 0 && (
                 <span className="badge risk">

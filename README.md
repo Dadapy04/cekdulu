@@ -36,13 +36,20 @@ button so a finding can be pasted into a post or a DM as plain text. Both
 result cards can also be downloaded as a 1080×1080 PNG, drawn on the device in
 a canvas — no server and no image service.
 
+Every check tab has a **Demo** button as well: one example result, marked **"Demo
+data — not a live check"** on the card, never written to recent checks or the
+watchlist, and replaced the moment a real check runs. That is what keeps the demo
+working with no network at all — and the example figures are the model's own
+(score = the sum of its parts, and the verdict is the band of that score), not
+invented numbers. Typing a token name also suggests up to three real tickers as
+chips; tapping one fills in the real address and runs the live check.
+
 A token result can also be **watched**: up to ten tokens stay in
 `localStorage`, each with the score that was seen when it was watched. Tapping
 a watched chip re-runs the check live, and if the score fell the result says
 "score dropped 81 → 60" instead of quietly changing.
 
-The second input on Check Token is optional: **compare two tokens** and both
-checks run at once, then show two dials, both verdicts and the key stats side
+The second input on Check Token is optional: **compare two tokens** and bothchecks run at once, then show two dials, both verdicts and the key stats side
 by side. Only the score and the smaller top-10 share get a "better" highlight —
 an unknown value never wins. With the second input empty the single check runs
 exactly as before.

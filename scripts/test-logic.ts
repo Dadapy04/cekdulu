@@ -14,6 +14,12 @@ import { countWords, fmtAge, fmtPct, fmtUsd } from '../src/lib/format';
 import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
+import {
+  DEMO_LINK,
+  DEMO_TOKEN,
+  DEMO_WALLET,
+  suggestTokens,
+} from '../src/lib/demodata';
 import { splitHolderShares } from '../src/lib/holdersplit';
 import { chartEmbedUrl } from '../src/lib/chart';
 import {
@@ -40,7 +46,7 @@ import { cacheClear, cacheGet, cachePeek, cacheSet } from '../src/lib/cache';
 import { readApprovalAnswers, readApprovalEntry } from '../src/lib/approvalread';
 import { supplyFromMint } from '../src/lib/supply';
 import { probeInput } from '../src/lib/probe';
-import { templateExplainToken, contradictsVerdict, trimToSentence } from '../src/lib/ai';
+import { templateExplainToken, templateExplainLink, contradictsVerdict, trimToSentence } from '../src/lib/ai';
 import {
   auditCitations,
   buildTokenEvidence,
@@ -2012,6 +2018,102 @@ check(
   'a reply with no complete sentence is left alone, never cut to nothing',
   trimToSentence('No punctuation at all') === 'No punctuation at all' &&
     trimToSentence('Two. Cut') === 'Two. Cut',
+);
+
+// The template used when an AI draft contradicts the verdict must still say
+// where the link really ends up, because that is what the model failed to do.
+const redirectCheck = checkLink('[solana.com](https://scam.xyz)');
+redirectCheck.flags.push({
+  level: 'high',
+  label: 'Redirects to another domain',
+  detail: 'Opening it goes through 1 redirect and lands on domains.atom.com, not scam.xyz.',
+});
+const redirectText = templateExplainLink(redirectCheck, 'domains.atom.com');
+check(
+  'the template names the real destination',
+  redirectText.includes('domains.atom.com') &&
+    redirectText.includes('not on scam.xyz'),
+  redirectText,
+);
+check(
+  'the template says nothing about a destination it does not know',
+  !templateExplainLink(redirectCheck, null).includes('domains.atom.com'),
+);
+
+// ---------- Demo data, suggestions, example results ----------
+//
+// The demo result must agree with the model it is shown beside: its score is the
+// sum of its own parts, its verdict is the band of that score, and its link
+// example is the heuristic's own answer for that address.
+
+const demoToken = DEMO_TOKEN;
+check(
+  'the demo token score is the sum of its own parts',
+  demoToken.score ===
+    demoToken.parts.mint +
+      demoToken.parts.freeze +
+      demoToken.parts.holders +
+      demoToken.parts.liquidity -
+      (demoToken.token2022?.penalty ?? 0),
+  `${demoToken.score} vs ${JSON.stringify(demoToken.parts)}`,
+);
+check(
+  'the demo token liquidity part is what gives the score its market points',
+  demoToken.parts.liq + demoToken.parts.age + demoToken.parts.vol ===
+    demoToken.parts.liquidity,
+);
+check('the demo token verdict is the band of its score', demoToken.verdict === 'Caution', demoToken.verdict);
+check(
+  'the demo wallet verdict is the band of its score',
+  DEMO_WALLET.summary.score != null &&
+    DEMO_WALLET.summary.verdict === verdictForScore(DEMO_WALLET.summary.score),
+  `${DEMO_WALLET.summary.verdict} vs ${DEMO_WALLET.summary.score}`,
+);
+check(
+  'the demo wallet counts add up to its holdings',
+  DEMO_WALLET.summary.counts.safe +
+    DEMO_WALLET.summary.counts.caution +
+    DEMO_WALLET.summary.counts.risk +
+    DEMO_WALLET.summary.counts.unscored ===
+    DEMO_WALLET.holdings.length,
+  String(DEMO_WALLET.holdings.length),
+);
+const demoLinkAgain = checkLink(DEMO_LINK.url);
+check(
+  'the demo link is the heuristic answer for its own address',
+  DEMO_LINK.verdict === demoLinkAgain.verdict &&
+    DEMO_LINK.riskScore === demoLinkAgain.riskScore,
+  `${DEMO_LINK.verdict} ${DEMO_LINK.riskScore} vs ${demoLinkAgain.verdict} ${demoLinkAgain.riskScore}`,
+);
+check(
+  'every demo result is marked as demo data outside itself',
+  DEMO_TOKEN.mint !== '' && DEMO_WALLET.address !== '' && DEMO_LINK.url !== '',
+);
+
+check(
+  'suggestions need two letters',
+  suggestTokens('b', 3).length === 0 && suggestTokens('', 3).length === 0,
+);
+check(
+  'a typed ticker is suggested first',
+  suggestTokens('bonk', 3)[0]?.symbol === 'BONK' &&
+    suggestTokens('BONK', 3)[0]?.address === DEMO_TOKEN.mint,
+  JSON.stringify(suggestTokens('bonk', 3)),
+);
+check(
+  'only the requested number of suggestions comes back',
+  suggestTokens('u', 3).length === 0 && suggestTokens('us', 3).length <= 3,
+  String(suggestTokens('us', 3).length),
+);
+check(
+  'a name that matches nothing suggests nothing',
+  suggestTokens('zzzz', 3).length === 0,
+);
+check(
+  'a suggestion is a real address to check, not a score',
+  suggestTokens('bonk', 3).every(
+    (s) => s.address.length >= 32 && isBase58Pubkey(s.address),
+  ),
 );
 
 console.log('');

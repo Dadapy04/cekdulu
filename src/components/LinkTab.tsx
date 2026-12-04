@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkLink, type LinkCheck } from '../lib/linkcheck';
-import { explainLink, type AIExplanation } from '../lib/ai';
-import { applyEvidence, fetchLinkEvidence, type LinkEvidence } from '../lib/linkevidence';
+import { explainLink, templateExplainLink, type AIExplanation } from '../lib/ai';
+import { DEMO_LINK } from '../lib/demodata';
+import {
+  applyEvidence,
+  fetchLinkEvidence,
+  hostOf,
+  type LinkEvidence,
+} from '../lib/linkevidence';
 import { linkCardModel } from '../lib/sharecard';
 import { downloadShareCard } from '../lib/sharecardimage';
 import { copyText } from '../lib/clipboard';
@@ -38,6 +44,7 @@ export default function LinkTab({
   const [error, setError] = useState<string | null>(null);
   const [emptyHint, setEmptyHint] = useState(false);
   const [check, setCheck] = useState<LinkCheck | null>(null);
+  const [demo, setDemo] = useState(false);
   const [explanation, setExplanation] = useState<AIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
   // Live evidence from the Worker: where the link really ends up.
@@ -61,6 +68,23 @@ export default function LinkTab({
     void run(autoRun);
   }, []);
 
+  /** Show the example link check. It is labelled "Demo data" and never written
+   *  to the recent checks, so it cannot pass for a live check. */
+  function showDemo() {
+    ++runId.current;
+    setEmptyHint(false);
+    setInput(DEMO_LINK.url);
+    setLoading(false);
+    setExplaining(false);
+    setFetching(false);
+    setFetchFailed(false);
+    setError(null);
+    setEvidence(null);
+    setCheck(DEMO_LINK);
+    setExplanation({ text: templateExplainLink(DEMO_LINK), source: 'template' });
+    setDemo(true);
+  }
+
   async function run(value?: string) {
     const v = (value ?? input).trim();
     if (v === '') {
@@ -78,6 +102,8 @@ export default function LinkTab({
     setEvidence(null);
     setFetching(false);
     setFetchFailed(false);
+    // A real check replaces the example link.
+    setDemo(false);
     setCopied(false);
     setLinkCopied(false);
     try {
@@ -116,7 +142,9 @@ export default function LinkTab({
         }),
       );
 
-      const exp = await explainLink(final);
+      // The explanation must name where the link really ends up, so the
+      // destination from the live fetch is passed with the check.
+      const exp = await explainLink(final, live != null ? hostOf(live.finalUrl) : null);
       if (runId.current !== id) return;
       setExplanation(exp);
     } catch (err) {
@@ -195,6 +223,9 @@ export default function LinkTab({
         >
           {loading ? 'Checking…' : 'Check Link'}
         </button>
+        <button className="btn secondary" disabled={loading} onClick={showDemo}>
+          Demo: an example link
+        </button>
         <div className="btn-row">
           <button className="btn secondary" disabled={loading} onClick={() => void run(FAKE_AIRDROP)}>
             Try: fake airdrop
@@ -262,6 +293,9 @@ export default function LinkTab({
                 <span>Heuristic risk score</span>
               </div>
               <span className={`badge ${verdictClass(check.verdict)}`}>{check.verdict}</span>
+              {demo && (
+                <span className="badge neutral">Demo data — not a live check</span>
+              )}
             </div>
           </div>
 

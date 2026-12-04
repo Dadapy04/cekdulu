@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { extractMints } from '../lib/mintinput';
 import { probeInput, type Probe } from '../lib/probe';
 import { scanWallet, WalletReadError, type WalletReport } from '../lib/walletcheck';
+import { DEMO_WALLET } from '../lib/demodata';
 import { fmtUsd } from '../lib/format';
 import { fmtTokens } from '../lib/sellquote';
 import { copyText } from '../lib/clipboard';
@@ -62,6 +63,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   } | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [report, setReport] = useState<WalletReport | null>(null);
+  const [demo, setDemo] = useState(false);
   const [copied, setCopied] = useState(false);
   /** One short line per route that refused the wallet read, for "Why?". */
   const [details, setDetails] = useState<string[]>([]);
@@ -114,6 +116,8 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
     setDetails([]);
     setReport(null);
     setCopied(false);
+    // A real check replaces the example wallet.
+    setDemo(false);
     setProgress({ done: 0, total: 0, mint: null });
     startedRef.current = Date.now();
     setElapsed(0);
@@ -147,6 +151,21 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
 
   function stop() {
     ctrlRef.current?.abort();
+  }
+
+  /** Show the example wallet. It is labelled "Demo data" and is never written
+   *  to the recent checks, so it cannot pass for a live read. */
+  function showDemo() {
+    ++runId.current;
+    ctrlRef.current?.abort();
+    ctrlRef.current = null;
+    setEmptyHint(false);
+    setError(null);
+    setDetails([]);
+    setBusy(false);
+    setProgress(null);
+    setReport(DEMO_WALLET);
+    setDemo(true);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -217,6 +236,9 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
         <button className="btn" disabled={busy} aria-busy={busy} onClick={() => void run(input)}>
           {busy ? 'Checking…' : 'Check Wallet'}
         </button>
+        <button className="btn secondary" disabled={busy} onClick={showDemo}>
+          Demo: an example wallet
+        </button>
         {emptyHint && <p className="warn-hint">Paste a wallet address first.</p>}
         {hint != null && hint.kind !== 'empty' && hint.kind !== 'no-address' && (
           <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
@@ -273,9 +295,8 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                 </span>
                 {report.summary.totalValueUsd != null && (
                   <span>
-                    {report.summary.basis === 'value'
-                      ? `≈ ${fmtUsd(report.summary.totalValueUsd)} priced`
-                      : `≈ ${fmtUsd(report.summary.totalValueUsd)} priced on some holdings — not what the verdict is based on`}
+                    ≈ {fmtUsd(report.summary.totalValueUsd)} priced
+                    {report.summary.basis !== 'value' ? ' on some holdings' : ''}
                   </span>
                 )}
               </div>
@@ -291,11 +312,21 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   Partial check — only the tokens read are scored
                 </span>
               )}
+              {demo && (
+                <span className="badge neutral">Demo data — not a live read</span>
+              )}
               {drainPill != null && (
                 <span className={`badge ${drainPill.tone}`}>{drainPill.label}</span>
               )}
             </div>
           </div>
+
+          {report.summary.totalValueUsd != null && report.summary.basis !== 'value' && (
+            <p className="fetch-note">
+              That total covers only the holdings with a known price — the verdict
+              itself is the plain average of the scored tokens instead.
+            </p>
+          )}
 
           <div className="stat-grid">
             <div className="stat">
@@ -407,10 +438,12 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
             </p>
           )}
           <p className="hint" style={{ marginTop: 8 }}>
-            Tap a holding to run the full token check on it. The overall verdict is{' '}
-            {report.summary.basis === 'value'
-              ? 'weighted by what each holding is worth.'
-              : 'the plain average of the scored tokens, because prices were not available.'}
+            Tap a holding to run the full token check on it.{' '}
+            {report.partial
+              ? 'This verdict covers only the tokens read so far: a stopped check is not the whole wallet.'
+              : report.summary.basis === 'value'
+                ? 'The overall verdict is weighted by what each holding is worth.'
+                : 'The overall verdict is the plain average of the scored tokens, because prices were not available.'}
           </p>
           <p className="fetch-note">
             Each row uses the same score model as Check Token. To keep this quick, a row is

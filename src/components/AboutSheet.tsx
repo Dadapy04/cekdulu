@@ -140,6 +140,11 @@ export default function AboutSheet({
             in this browser&apos;s storage and never leave it.
           </li>
           <li>
+            Every Demo button shows an example result marked &quot;Demo data&quot;, drawn
+            from this app&apos;s own model. It is never saved as a recent check, never
+            added to your watchlist, and replaced by the next real check.
+          </li>
+          <li>
             On-chain reads go through our Cloudflare Worker proxy, plus DexScreener,
             RugCheck and Jupiter. No API key is in the page.
           </li>

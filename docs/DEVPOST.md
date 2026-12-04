@@ -202,6 +202,11 @@ for a third party to move your tokens.
   pool nobody locked. They are checks to make, never advice to buy.
 - **Shared links re-run the check.** A share link carries only the input, never
   a score, so nobody can pass around a stale or forged result.
+- **An example is always labelled.** Every ticker and the wallet tab have a Demo
+  button: one example result marked "Demo data — not a live check", never saved as
+  a recent check, and replaced by the next real check. The demo therefore works
+  with no network, and its figures are the model's own (score = the sum of its
+  parts, verdict = the band of that score) rather than invented numbers.
 - **The EVM check is narrower, and says so.** Ethereum, BSC, Base and Arbitrum
   tokens get a quick check — honeypot, buy and sell tax, liquidity — from
   honeypot.is and DexScreener, both keyless and CORS-open. Every card says that
@@ -308,3 +313,7 @@ answer is in English.
 21. One lesson's "Check first" button, showing it opens the right tab — the link
     lesson into Check Link, the rug and honeypot lessons into Check Token. Add the
     About sheet's "The three tabs" section, which lists Learn as the fourth.
+22. The demo result on each tab: the "Demo: an example result / wallet / link"
+    button with its "Demo data — not a live check" badge on the card.
+23. Typing "bon" in Check Token: the ticker suggestion chip that fills in the
+    real address.

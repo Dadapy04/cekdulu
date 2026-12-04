@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
 import { verdictColor } from '../lib/colors';
 
-/** The score dial used by both check tabs: the arc sweeps into place on
- *  mount, and the track stays visible at 0 so a zero score never looks
- *  like an empty box. */
+/** The score dial used by both check tabs: the arc sweeps into place on mount,
+ *  and the track stays visible at 0 so a zero score never looks like an empty
+ *  box.
+ *
+ *  The final offset is what is rendered, and the sweep is a CSS animation from
+ *  the full ring (via --full). A dial therefore shows its real score even when
+ *  animations do not run — a background tab, a screenshot tool, a paused
+ *  animation — which a requestAnimationFrame could not promise. */
 export default function ScoreRing({
   score,
   verdict,
@@ -19,12 +23,7 @@ export default function ScoreRing({
 }) {
   const r = 52;
   const circumference = 2 * Math.PI * r;
-  const target = circumference - (score / 100) * circumference;
-  const [offset, setOffset] = useState(circumference);
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setOffset(target));
-    return () => cancelAnimationFrame(id);
-  }, [target]);
+  const offset = circumference - (score / 100) * circumference;
 
   const color = verdictColor(verdict);
   return (
@@ -35,6 +34,7 @@ export default function ScoreRing({
       viewBox="0 0 132 132"
       role="img"
       aria-label={ariaLabel}
+      style={{ ['--full' as string]: `${circumference}` }}
     >
       <circle cx="66" cy="66" r={r} fill="none" stroke="#2b3750" strokeWidth="11" />
       <circle
