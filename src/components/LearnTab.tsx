@@ -34,6 +34,12 @@ function LessonCard({
       <h3>An example</h3>
       <p className="lesson-example">{lesson.example}</p>
 
+      {lesson.rule != null && (
+        <p className="lesson-rule">
+          <strong>One line to remember:</strong> {lesson.rule}
+        </p>
+      )}
+
       <h3>Something most people don&apos;t know</h3>
       <p className="lesson-unknown">{lesson.unknown}</p>
 

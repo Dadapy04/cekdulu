@@ -26,6 +26,8 @@ export interface Lesson {
   example: string;
   /** One thing most people only learn after the money is gone. */
   unknown: string;
+  /** The one sentence the brief asks some lessons to leave behind. */
+  rule?: string;
   /** Where "Check first" sends the reader. */
   actions: LessonAction[];
 }
@@ -44,6 +46,7 @@ export const LESSONS: Lesson[] = [
       'A "free mint" link in a chat. You connect and sign what looks like a login. A week later the tokens in that wallet are gone, and the site no longer exists.',
     unknown:
       'The approval you signed does not expire on its own. It stays active until you revoke it, and the thief often waits days or weeks — until you have stopped watching — before moving anything. Revoke the approvals you no longer use.',
+    rule: 'A real project never asks for your seed phrase.',
     actions: [
       { label: 'Check a link before you sign', tab: 'link' },
       { label: 'See what your wallet approved', tab: 'token', mode: 'wallet' },
@@ -77,6 +80,7 @@ export const LESSONS: Lesson[] = [
       'A message claims you won tokens. The link looks almost like the real site. It asks for a "recovery phrase" to release the prize.',
     unknown:
       'Connecting your wallet is not the step that steals money — the signature is. A signing request can look like a simple login, but it can be a transfer approval in disguise. If you cannot explain in one sentence what you are signing, do not sign it.',
+    rule: 'No real airdrop ever asks for a seed phrase.',
     actions: [{ label: 'Check a link before you open it', tab: 'link' }],
   },
   {

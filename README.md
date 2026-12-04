@@ -26,7 +26,8 @@ Indonesian name, *CekDulu*).
    signature, the rug pull, the fake airdrop link and the honeypot. Each has how
    the trap works in 3–4 steps, one generic example, one thing most people only
    learn after the money is gone, and a "Check first" link into the right tab.
-   Static text only: no network, no quiz, no account.
+   The two signature lessons also carry their one line ("a real project never asks
+   for your seed phrase"). Static text only: no network, no quiz, no account.
 
 Both check tabs remember the last six checks of their own kind in
 `localStorage` (no account, no server) as tappable chips — tapping one re-runs

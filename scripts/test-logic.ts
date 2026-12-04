@@ -1973,6 +1973,14 @@ check(
     (action) => action.mode == null || action.mode === 'token' || action.mode === 'wallet',
   ),
 );
+check(
+  'the lessons with a one-line rule keep the seed-phrase warning',
+  /seed phrase/.test(lesson('drainer')?.rule ?? '') &&
+    /seed phrase/.test(lesson('phishing')?.rule ?? '') &&
+    lesson('rug')?.rule == null &&
+    lesson('honeypot')?.rule == null,
+  `${lesson('drainer')?.rule} / ${lesson('phishing')?.rule}`,
+);
 
 console.log('');
 if (failures === 0) {

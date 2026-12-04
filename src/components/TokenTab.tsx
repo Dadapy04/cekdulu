@@ -403,6 +403,18 @@ export default function TokenTab({
       return;
     }
     const id = ++compareId.current;
+    // A comparison replaces the single-check card, so a check still in flight
+    // must not land on top of it, and no EVM or picker card may sit above it.
+    abortRef.current?.abort();
+    abortRef.current = null;
+    runId.current += 1;
+    setScan(null);
+    setEvm(null);
+    setEvmBusy(false);
+    setSearchBusy(false);
+    setPicker(null);
+    setSearchNote(null);
+    setLoading(false);
     setCompareHint(false);
     setCompareBusy(true);
     setCompareError(null);
@@ -642,6 +654,24 @@ export default function TokenTab({
           autoCorrect="off"
           spellCheck={false}
         />
+        {input !== '' && (
+          <button
+            type="button"
+            className="link-btn clear-box"
+            onClick={() => {
+              setInput('');
+              setHint(null);
+              setPicker(null);
+              setSearchNote(null);
+              setEvm(null);
+              setScan(null);
+              setError(null);
+              setEmptyHint(false);
+            }}
+          >
+            Clear the box
+          </button>
+        )}
         <button
           className="btn"
           disabled={loading}
