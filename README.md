@@ -160,6 +160,18 @@ score can only go **up**, and the verdict is the worse of the two. If the Worker
 cannot answer (for example before `cekdulu-ai` is redeployed with this route),
 the result keeps the heuristic verdict and says "live fetch unavailable".
 
+The wallet check says what it could not read: an approval is only called
+"unverified" when some token account's approval was not read, a closable account
+is flagged on its own even when no approval was found, and the "checked the five
+largest" note is dropped after a stop. A partial check carries a **Partial**
+badge, and a price total is only called the basis of the verdict when every
+scored holding was priced.
+
+An explanation is audited before it is shown: an AI draft that calls a
+**High Risk** link safe or trusted, or quotes a figure the check did not
+produce, is replaced by the built-in template (labelled as such, with the reason),
+and a reply cut off mid-sentence is trimmed to its last complete sentence.
+
 ## Name search (all chains)
 
 Most beginners know a token's name, not its contract address. Typing a name or

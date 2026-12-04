@@ -649,7 +649,7 @@ export default function TokenTab({
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || loading) return;
             void run(input);
           }}
-          placeholder="Token name, symbol, or contract address — try BONK"
+          placeholder="Token name, symbol, or address — try BONK"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}

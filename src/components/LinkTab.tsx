@@ -362,6 +362,9 @@ export default function LinkTab({
                 </span>
               </h3>
               <p className="explain">{explanation.text}</p>
+              {explanation.note != null && (
+                <p className="fetch-note">{explanation.note}</p>
+              )}
             </>
           ) : (
             explaining && (

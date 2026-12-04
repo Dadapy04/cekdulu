@@ -38,6 +38,9 @@ export interface WalletReport {
   /** The holdings that were checked, in the order they were checked. */
   rows: ScoredHolding[];
   summary: WalletSummary;
+  /** True when the check stopped or ran out of time: the verdict then covers
+   *  only what was read, and the card says so with a "Partial" badge. */
+  partial: boolean;
   /** Approvals that would let someone else move the balance. */
   drain: DrainReport;
   /** What was missing, in plain words: a stale list, a stop, a timeout. */
@@ -172,7 +175,9 @@ export async function scanWallet(
         : `The check ran out of time after ${rows.length} of ${targets.length} tokens — the rest are not scored, and this verdict covers only what was read.`,
     );
   }
-  if (ranked.length > targets.length) {
+  // Only say "checked the five largest" when all five really were checked: after
+  // a stop that sentence contradicted "stopped after 4 of 5".
+  if (!stopped && ranked.length > targets.length) {
     notes.push(
       `Checked the ${targets.length} largest of ${ranked.length} tokens this wallet holds; the rest are not scored.`,
     );
@@ -188,6 +193,7 @@ export async function scanWallet(
     // "Not scored" counts every holding the wallet has, not only the ones
     // this check tried: a token left out of the five is not scored either.
     summary: { ...summary, counts: { ...summary.counts, unscored: ranked.length - scored } },
+    partial: stopped,
     drain: drainRisk(holdings, found.approvals.unverified),
     notes,
   };

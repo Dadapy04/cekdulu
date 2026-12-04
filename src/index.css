@@ -1682,3 +1682,16 @@ ol.lesson-steps li {
   padding: 0;
   font-size: 12px;
 }
+
+
+@media (max-width: 400px) {
+  /* The result card's dial and its figures stopped fitting side by side at
+     378px (132 + 16 + 170 > 312), so the dial dropped to its own row. */
+  .score-wrap {
+    gap: 12px;
+  }
+
+  .score-meta {
+    flex: 1 1 138px;
+  }
+}

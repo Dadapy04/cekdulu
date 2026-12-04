@@ -66,7 +66,11 @@ export async function explainWithAI(prompt: string): Promise<string | null> {
     const json = (await res.json()) as ProxyReply;
     const text =
       json.text ?? json.reply ?? json.explanation ?? json.choices?.[0]?.message?.content ?? null;
-    return text != null && text.trim() !== '' ? text.trim() : null;
+    if (text == null) return null;
+    // A reply that hit the token cap stopped mid-sentence: keep only what
+    // reads as complete sentences.
+    const sentence = trimToSentence(text);
+    return sentence === '' ? null : sentence;
   } catch {
     return null;
   } finally {
@@ -162,13 +166,60 @@ export async function explainToken(scan: TokenScan): Promise<AIExplanation> {
   return { text: templateExplainToken(scan), source: 'template' };
 }
 
-/** Explain a link check: AI when available, template otherwise. */
+/** Cut an answer back to its last complete sentence. A reply that ran into the
+ *  token cap stopped mid-sentence ("… to steal your"), and half a sentence reads
+ *  as broken text. Pure; an answer with no complete sentence is left alone
+ *  rather than cut to nothing. */
+export function trimToSentence(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed === '' || /[.!?…]["')\]]?$/.test(trimmed)) return trimmed;
+  const cut = Math.max(
+    trimmed.lastIndexOf('.'),
+    trimmed.lastIndexOf('!'),
+    trimmed.lastIndexOf('?'),
+  );
+  if (cut <= 0) return trimmed;
+  const sentence = trimmed.slice(0, cut + 1).trim();
+  return sentence.split(/\s+/).length >= 4 ? sentence : trimmed;
+}
+
+/** The answer shapes that call a risky link safe. Only High Risk is audited:
+ *  "Caution" may honestly be described as "worth a second look". */
+const CONTRADICTS_VERDICT: Record<string, RegExp> = {
+  'High Risk':
+    /\b(is|looks|seems|appears|sounds)\s+(perfectly\s+|completely\s+|totally\s+|very\s+|quite\s+)?(safe|secure|legitimate|trusted|fine)\b|\bno risk\b/i,
+};
+
+/** An AI answer that contradicts the verdict it was given is thrown away, the
+ *  same way a quoted figure the check did not produce is. Live, the model wrote
+ *  "this link looks safe … a trusted extension" under a HIGH RISK 75/100. Pure. */
+export function contradictsVerdict(verdict: string, text: string): boolean {
+  const pattern = CONTRADICTS_VERDICT[verdict];
+  return pattern != null && pattern.test(text);
+}
+
+/** Explain a link check: AI when available and consistent with the verdict,
+ *  template otherwise. */
 export async function explainLink(check: LinkCheck): Promise<AIExplanation> {
+  const destination = check.flags.find((flag) => flag.label.includes('Redirects'));
   const prompt =
     `Answer in English only. Explain this link check in simple English anyone can follow, ` +
     `in at most 4 short sentences. Domain ${check.host}, verdict ${check.verdict}, ` +
-    `findings: ${check.flags.map((f) => f.detail).join(' ')}`;
+    `findings: ${check.flags.map((f) => f.detail).join(' ')}. ` +
+    `The verdict ${check.verdict} is final: never call a ${check.verdict} link safe, ` +
+    `trusted or legitimate` +
+    (destination != null
+      ? `, and say where the link really ends up when a finding names it`
+      : '') +
+    '.';
   const ai = await explainWithAI(prompt);
-  if (ai != null) return { text: ai, source: 'ai' };
+  if (ai != null) {
+    if (!contradictsVerdict(check.verdict, ai)) return { text: ai, source: 'ai' };
+    return {
+      text: templateExplainLink(check),
+      source: 'template',
+      note: `The AI draft called a ${check.verdict} link safe, so this explanation was written from the check itself instead.`,
+    };
+  }
   return { text: templateExplainLink(check), source: 'template' };
 }

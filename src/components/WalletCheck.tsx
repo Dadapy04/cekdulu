@@ -24,15 +24,20 @@ function short(address: string): string {
 /** A wallet can hold dozens of tokens; the list shows the ones worth money. */
 const HOLDING_ROWS = 20;
 
-/** The pill for the approvals: an approval that was really found, or an
- *  unverified read — never "approval active" when none was found. Null when
- *  the check found nothing to say. */
+/** The pill for the drain risk: an approval that was really found, an account
+ *  another address can close, or an unverified read — never "approval active"
+ *  when none was found. Null when the check found nothing to say. */
 function drainBadge(drain: WalletReport['drain']): { label: string; tone: string } | null {
   if (drain.approvals.length > 0) {
     return {
       label: drain.level === 'high' ? 'An approval can empty it' : 'Approval active',
       tone: drain.level === 'high' ? 'risk' : 'caution',
     };
+  }
+  // A closable account is a drain risk on its own, with no approval at all:
+  // without this pill the card said "high" in the text but showed no badge.
+  if (drain.closable > 0) {
+    return { label: 'Another address can close an account', tone: 'risk' };
   }
   if (drain.unverified > 0) return { label: 'Approvals unverified', tone: 'caution' };
   return null;
@@ -238,8 +243,8 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               {progressLabel} · {elapsed}s
             </p>
             <p className="hint" style={{ margin: '6px 0 0' }}>
-              The largest five tokens are checked one at a time, so this usually takes
-              10–40 seconds.
+              The largest five tokens are checked one at a time. The first check of a
+              wallet usually takes 10–40 seconds; a repeat within two minutes is faster.
             </p>
             <button className="btn secondary" onClick={stop}>
               Stop checking
@@ -267,7 +272,11 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   {report.holdings.length} tokens scored
                 </span>
                 {report.summary.totalValueUsd != null && (
-                  <span>≈ {fmtUsd(report.summary.totalValueUsd)} priced</span>
+                  <span>
+                    {report.summary.basis === 'value'
+                      ? `≈ ${fmtUsd(report.summary.totalValueUsd)} priced`
+                      : `≈ ${fmtUsd(report.summary.totalValueUsd)} priced on some holdings — not what the verdict is based on`}
+                  </span>
                 )}
               </div>
               {report.summary.verdict != null ? (
@@ -276,6 +285,11 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                 </span>
               ) : (
                 <span className="badge neutral">No token could be scored</span>
+              )}
+              {report.partial && (
+                <span className="badge neutral">
+                  Partial check — only the tokens read are scored
+                </span>
               )}
               {drainPill != null && (
                 <span className={`badge ${drainPill.tone}`}>{drainPill.label}</span>
@@ -335,10 +349,18 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   wallet app&apos;s connected-apps or approvals list and revoke anything you do
                   not recognise — then move what is left to a new wallet.
                 </p>
+              ) : report.drain.unverified > 0 ? (
+                <p className="warn-hint">
+                  Approvals could not be read on {report.drain.unverified} token account
+                  {report.drain.unverified === 1 ? '' : 's'}, so this is unverified, not safe.
+                  Open your wallet app&apos;s connected-apps or approvals list and check it
+                  yourself.
+                </p>
               ) : (
                 <p className="warn-hint">
-                  Approvals could not be read here, so this is unverified, not safe. Open your
-                  wallet app&apos;s connected-apps or approvals list and check it yourself.
+                  No approval was found on the token accounts that were read, so the only risk
+                  here is the closable account above — open your wallet app and check it
+                  yourself.
                 </p>
               )}
             </>

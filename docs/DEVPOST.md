@@ -192,7 +192,10 @@ for a third party to move your tokens.
   call full marks a risk, or a half-met part a strength. A
   figure the evidence does not contain means the draft is thrown away and the
   built-in template, which quotes the same numbers, is used instead. A figure
-  the check could not get is written as "not available", never invented.
+  the check could not get is written as "not available", never invented. A link
+  answer is audited the same way: a draft that calls a High Risk link safe is
+  replaced by the template, and a reply cut off mid-sentence is trimmed to its
+  last complete sentence.
 - **It says what to check next.** Every token result ends with at most four
   concrete steps, each naming the figure that triggered it — no sell quote, a
   bundle holding most of the supply, a creator whose other tokens are rugged, a

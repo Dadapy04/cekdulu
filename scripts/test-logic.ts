@@ -40,7 +40,7 @@ import { cacheClear, cacheGet, cachePeek, cacheSet } from '../src/lib/cache';
 import { readApprovalAnswers, readApprovalEntry } from '../src/lib/approvalread';
 import { supplyFromMint } from '../src/lib/supply';
 import { probeInput } from '../src/lib/probe';
-import { templateExplainToken } from '../src/lib/ai';
+import { templateExplainToken, contradictsVerdict, trimToSentence } from '../src/lib/ai';
 import {
   auditCitations,
   buildTokenEvidence,
@@ -1980,6 +1980,38 @@ check(
     lesson('rug')?.rule == null &&
     lesson('honeypot')?.rule == null,
   `${lesson('drainer')?.rule} / ${lesson('phishing')?.rule}`,
+);
+
+// ---------- AI answers that must not break the promise ----------
+//
+// Live, the model called a HIGH RISK link "safe … a trusted extension", and one
+// reply stopped mid-sentence when it ran into the token cap.
+
+check(
+  'an AI draft that calls a High Risk link safe is thrown away',
+  contradictsVerdict('High Risk', 'This link looks safe because it says solana.com, a trusted extension.') &&
+    contradictsVerdict('High Risk', 'There is no risk here.'),
+);
+check(
+  'a draft that agrees with the verdict is kept',
+  !contradictsVerdict('High Risk', 'Do not open it: the link goes to scam.xyz, not solana.com.') &&
+    !contradictsVerdict('Caution', 'This one is worth a second look before you connect.'),
+);
+check(
+  'a reply cut mid-sentence is cut back to its last sentence',
+  trimToSentence('The link is a trap. It is a way for scammers to steal your') ===
+    'The link is a trap.',
+  trimToSentence('The link is a trap. It is a way for scammers to steal your'),
+);
+check(
+  'a complete reply is left exactly as it is',
+  trimToSentence('Short. And complete.') === 'Short. And complete.',
+  trimToSentence('Short. And complete.'),
+);
+check(
+  'a reply with no complete sentence is left alone, never cut to nothing',
+  trimToSentence('No punctuation at all') === 'No punctuation at all' &&
+    trimToSentence('Two. Cut') === 'Two. Cut',
 );
 
 console.log('');
