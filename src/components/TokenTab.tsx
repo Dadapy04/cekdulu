@@ -131,11 +131,15 @@ function PartBar({ label, pts, max }: { label: string; pts: number; max: number 
 
 export default function TokenTab({
   autoRun,
+  modeRequest,
   onResult,
   onMakeContent,
 }: {
   /** Input from a shared link; when set, it is checked once on load. */
   autoRun?: string;
+  /** A Learn link that asks for one half of this tab: "See what your wallet
+   *  approved" must land on the wallet check, not on whichever half was open. */
+  modeRequest?: { mode: 'token' | 'wallet'; seq: number } | null;
   onResult: (scan: TokenScan) => void;
   onMakeContent: () => void;
 }) {
@@ -179,6 +183,13 @@ export default function TokenTab({
     null,
   );
   const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  // A requested half of this tab is opened whenever a Learn link asks for it.
+  // The seq makes a second request for the same half work.
+  useEffect(() => {
+    if (modeRequest == null) return;
+    setMode(modeRequest.mode);
+  }, [modeRequest]);
 
   // The picker renders below the form, so on a phone it can land off-screen:
   // the tap that opened it would look like it did nothing.

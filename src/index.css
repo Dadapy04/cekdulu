@@ -137,7 +137,10 @@ body {
 }
 
 .tabs button {
-  flex: 1;
+  /* flex-basis 0 with min-width 0 keeps four tabs equal, so the widest label
+     ("Make Content") no longer squeezes "Check Token" to its very edge. */
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1566,6 +1569,16 @@ ul.about-list strong {
   color: var(--muted-2);
 }
 
+
+@media (max-width: 400px) {
+  /* Four tabs on a 390px phone: the labels get one step smaller instead of
+     pressing against the pill's edges. */
+  .tabs button {
+    padding: 9px 3px;
+    gap: 3px;
+    font-size: 10.5px;
+  }
+}
 
 /* ---------- Learn tab ---------- */
 

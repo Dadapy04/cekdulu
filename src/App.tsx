@@ -63,6 +63,12 @@ export default function App() {
   const [tab, setTab] = useState<TabId>(share?.kind ?? 'token');
   const [lastCheck, setLastCheck] = useState<LastCheck | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // A Learn link can ask for a sub-view too: "See what your wallet approved"
+  // must open the wallet check, not whichever half was open last.
+  const [modeRequest, setModeRequest] = useState<{
+    mode: 'token' | 'wallet';
+    seq: number;
+  } | null>(null);
 
   /** Roving focus + arrow keys, the way a real tablist behaves. */
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
@@ -132,6 +138,7 @@ export default function App() {
         >
           <TokenTab
             autoRun={share?.kind === 'token' ? share.value : undefined}
+            modeRequest={modeRequest}
             onResult={(scan) => setLastCheck({ kind: 'token', scan })}
             onMakeContent={() => setTab('content')}
           />
@@ -165,7 +172,14 @@ export default function App() {
           aria-labelledby="tab-learn"
           hidden={tab !== 'learn'}
         >
-          <LearnTab onOpenTab={(next) => setTab(next)} />
+          <LearnTab
+            onOpenTab={(next, mode) => {
+              setTab(next);
+              if (mode != null) {
+                setModeRequest((prev) => ({ mode, seq: (prev?.seq ?? 0) + 1 }));
+              }
+            }}
+          />
         </section>
       </main>
 

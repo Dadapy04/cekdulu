@@ -1947,6 +1947,32 @@ check(
       ),
   ),
 );
+// Live, "See what your wallet approved" opened Check Token with its token half
+// still selected, and "Check a token before you buy" could open the wallet half.
+check(
+  'the approvals link asks for the wallet half',
+  lesson('drainer')?.actions.find((action) => action.label.includes('wallet'))
+    ?.mode === 'wallet',
+);
+check(
+  'every token link asks for the token half',
+  LESSONS.filter((entry) => entry.id !== 'drainer').every((entry) =>
+    entry.actions.every((action) => action.tab !== 'token' || action.mode === 'token'),
+  ),
+  'a token-tab action has no mode',
+);
+check(
+  'a link-tab action never asks for a token sub-view',
+  LESSONS.flatMap((entry) => entry.actions)
+    .filter((action) => action.tab === 'link')
+    .every((action) => action.mode == null),
+);
+check(
+  'a sub-view is only ever the token or the wallet half',
+  LESSONS.flatMap((entry) => entry.actions).every(
+    (action) => action.mode == null || action.mode === 'token' || action.mode === 'wallet',
+  ),
+);
 
 console.log('');
 if (failures === 0) {

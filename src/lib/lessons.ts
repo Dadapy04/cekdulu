@@ -12,6 +12,9 @@ import type { TabId } from './tabs';
 export interface LessonAction {
   label: string;
   tab: TabId;
+  /** The sub-view to open, for the tab that has two (Check Token): a link
+   *  about approvals must land on the wallet check, not on the token form. */
+  mode?: 'token' | 'wallet';
 }
 
 export interface Lesson {
@@ -43,7 +46,7 @@ export const LESSONS: Lesson[] = [
       'The approval you signed does not expire on its own. It stays active until you revoke it, and the thief often waits days or weeks — until you have stopped watching — before moving anything. Revoke the approvals you no longer use.',
     actions: [
       { label: 'Check a link before you sign', tab: 'link' },
-      { label: 'See what your wallet approved', tab: 'token' },
+      { label: 'See what your wallet approved', tab: 'token', mode: 'wallet' },
     ],
   },
   {
@@ -59,7 +62,7 @@ export const LESSONS: Lesson[] = [
       'A new token pumps on a social post. Many people buy. The pool is emptied in one transaction, the price falls to almost zero, and everyone still holding is stuck.',
     unknown:
       'Locked liquidity does not stop a rug pull. If the creator kept the power to mint (to create new tokens), they can print more and sell them even while the pool is locked. A lock that unlocks tomorrow is also not a lock.',
-    actions: [{ label: 'Check a token before you buy', tab: 'token' }],
+    actions: [{ label: 'Check a token before you buy', tab: 'token', mode: 'token' }],
   },
   {
     id: 'phishing',
@@ -88,6 +91,6 @@ export const LESSONS: Lesson[] = [
       'A token whose chart never falls. Buyers are excited until they try to sell, and the sale returns almost nothing.',
     unknown:
       'A honeypot chart looks perfect — always green — because nobody can sell. A token whose price never falls, and where no one seems to be selling, is a warning sign, not a winner. Some honeypots even let only the creator\'s own wallets sell.',
-    actions: [{ label: 'Check a token before you buy', tab: 'token' }],
+    actions: [{ label: 'Check a token before you buy', tab: 'token', mode: 'token' }],
   },
 ];

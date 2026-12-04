@@ -8,7 +8,7 @@ function LessonCard({
 }: {
   lesson: Lesson;
   index: number;
-  onOpenTab: (tab: TabId) => void;
+  onOpenTab: (tab: TabId, mode?: 'token' | 'wallet') => void;
 }) {
   return (
     <div className="card lesson">
@@ -44,7 +44,7 @@ function LessonCard({
             key={action.label}
             type="button"
             className="btn secondary"
-            onClick={() => onOpenTab(action.tab)}
+            onClick={() => onOpenTab(action.tab, action.mode)}
           >
             {action.label}
           </button>
@@ -54,7 +54,11 @@ function LessonCard({
   );
 }
 
-export default function LearnTab({ onOpenTab }: { onOpenTab: (tab: TabId) => void }) {
+export default function LearnTab({
+  onOpenTab,
+}: {
+  onOpenTab: (tab: TabId, mode?: 'token' | 'wallet') => void;
+}) {
   return (
     <div>
       <div className="card">
