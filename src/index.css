@@ -1565,3 +1565,78 @@ ul.about-list strong {
   font-size: 11px;
   color: var(--muted-2);
 }
+
+
+/* ---------- Learn tab ---------- */
+
+.lesson .lesson-number {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+ol.lesson-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: lesson-step;
+}
+
+ol.lesson-steps li {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 9px;
+  color: #cfd8e6;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.lesson-step-number {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: rgba(31, 42, 61, 0.9);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.lesson-example {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--border-soft);
+  border-left: 2px solid var(--blue);
+  border-radius: 0 10px 10px 0;
+  background: rgba(56, 189, 248, 0.06);
+  color: #cfd8e6;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.lesson-unknown {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-left: 2px solid var(--amber);
+  border-radius: 0 10px 10px 0;
+  background: rgba(245, 158, 11, 0.07);
+  color: #dfe7f3;
+  font-size: 13.5px;
+  line-height: 1.55;
+}

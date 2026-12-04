@@ -72,6 +72,9 @@ import {
 } from '../src/lib/evmscan';
 import type { TokenScan } from '../src/lib/scan';
 
+import { TABS, isTabId } from '../src/lib/tabs';
+import { LESSONS } from '../src/lib/lessons';
+
 let failures = 0;
 
 function check(name: string, ok: boolean, detail = ''): void {
@@ -1872,6 +1875,77 @@ check(
   'the folded row remembers its oldest pair',
   aged[0]?.oldestPairAt === 1_000 && aged[0]?.pairCount === 2,
   JSON.stringify({ oldest: aged[0]?.oldestPairAt, pairs: aged[0]?.pairCount }),
+);
+
+// ---------- The Learn tab ----------
+
+check(
+  'the tab bar has four tabs and one of them is Learn',
+  TABS.length === 4 && TABS.some((tab) => tab.id === 'learn' && tab.label === 'Learn'),
+  TABS.map((tab) => tab.id).join(),
+);
+check(
+  'the existing three tabs are still there',
+  ['token', 'link', 'content'].every((id) => isTabId(id)),
+  TABS.map((tab) => tab.id).join(),
+);
+check('a made-up tab is not a tab', !isTabId('about'));
+check('there are four lessons', LESSONS.length === 4, String(LESSONS.length));
+check(
+  'every lesson has its own id',
+  new Set(LESSONS.map((lesson) => lesson.id)).size === LESSONS.length,
+);
+for (const lesson of LESSONS) {
+  const name = lesson.id;
+  check(
+    `${name}: has a title, 3-4 steps and its two lines`,
+    lesson.title.trim() !== '' &&
+      lesson.steps.length >= 3 &&
+      lesson.steps.length <= 4 &&
+      lesson.example.trim() !== '' &&
+      lesson.unknown.trim() !== '',
+    `${lesson.steps.length} steps`,
+  );
+  check(
+    `${name}: every "Check first" link opens a real tab`,
+    lesson.actions.length > 0 && lesson.actions.every((action) => isTabId(action.tab)),
+    lesson.actions.map((action) => action.tab).join(),
+  );
+}
+const lesson = (id: string) => LESSONS.find((entry) => entry.id === id);
+check(
+  'the drainer lesson points at the link check and the wallet check',
+  lesson('drainer')?.actions.some((action) => action.tab === 'link') === true &&
+    lesson('drainer')?.actions.some((action) => action.tab === 'token') === true,
+);
+check(
+  'the rug lesson points at the token check',
+  lesson('rug')?.actions.every((action) => action.tab === 'token') === true,
+);
+check(
+  'the phishing lesson points at the link check',
+  lesson('phishing')?.actions.every((action) => action.tab === 'link') === true,
+);
+check(
+  'the honeypot lesson points at the token check',
+  lesson('honeypot')?.actions.every((action) => action.tab === 'token') === true,
+);
+check(
+  'the lessons keep the warnings the brief asks for',
+  /does not expire/i.test(lesson('drainer')?.unknown ?? '') &&
+    /does not stop a rug pull/i.test(lesson('rug')?.unknown ?? '') &&
+    /seed phrase/i.test(lesson('phishing')?.unknown ?? '') &&
+    /never falls/i.test(lesson('honeypot')?.unknown ?? ''),
+  'a warning line is missing',
+);
+check(
+  'no lesson promises a gain',
+  LESSONS.every(
+    (entry) =>
+      !/guaranteed|free money|will rise|profit|buy now/i.test(
+        `${entry.title} ${entry.example} ${entry.unknown}`,
+      ),
+  ),
 );
 
 console.log('');

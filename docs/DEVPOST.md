@@ -115,6 +115,12 @@ tell anyone what to buy. It tells them what to check first.
 3. **Make Content.** One tap turns a result into a Shorts script: the hook in the
    first sentence, 80-95 words, an ending that loops back to the hook, and
    hashtags that match the verdict.
+4. **Learn.** Four lessons for someone who has never used crypto — the drainer
+   signature, the rug pull, the fake airdrop link and the honeypot. Each has how
+   the trap works in 3-4 steps, one generic example with no invented names,
+   dates or amounts, one thing most people only learn after the money is gone, and
+   a "Check first" link into the tab that checks it. Static text only: no network,
+   no quiz, no account.
 
 Both checks also cover the moment money is actually taken, not only the moment a
 price collapses. **Check Link** looks for the funnel a wallet drainer needs —
@@ -294,3 +300,8 @@ answer is in English.
 19. A token on a chain the scored check does not cover (for example a Polygon
     meme token by name), showing the market basics and the note that names the
     chain instead of a score.
+20. The Learn tab: all four lesson cards, with the numbered steps and the
+    "Something most people don't know" line.
+21. One lesson's "Check first" button, showing it opens the right tab — the link
+    lesson into Check Link, the rug and honeypot lessons into Check Token. Add the
+    About sheet's "The three tabs" section, which lists Learn as the fourth.

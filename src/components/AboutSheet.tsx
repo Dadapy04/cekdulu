@@ -63,7 +63,7 @@ export default function AboutSheet({
           answer into a Short so the next person can be warned too.
         </p>
 
-        <h3>The three tabs</h3>
+        <h3>The four tabs</h3>
         <ul className="about-list">
           <li>
             <strong>Check Token</strong> — paste a mint or contract address, or type a
@@ -80,6 +80,12 @@ export default function AboutSheet({
             <strong>Make Content</strong> — turns any result into a Shorts script:
             hook first, 80–95 words, an ending that loops back to the hook, plus
             hashtags that match the verdict.
+          </li>
+          <li>
+            <strong>Learn</strong> — four lessons for someone who has never used
+            crypto: the drainer signature, the rug pull, the fake airdrop link and
+            the honeypot. Each one is how the trap works, one example, the fact most
+            people learn too late, and a link into the check that catches it.
           </li>
         </ul>
 

@@ -3,6 +3,8 @@ import TokenTab from './components/TokenTab';
 import LinkTab from './components/LinkTab';
 import ContentTab from './components/ContentTab';
 import AboutSheet from './components/AboutSheet';
+import LearnTab from './components/LearnTab';
+import { TABS, type TabId } from './lib/tabs';
 import type { TokenScan } from './lib/scan';
 import type { LinkCheck } from './lib/linkcheck';
 import { parseShareParams } from './lib/share';
@@ -10,14 +12,6 @@ import { parseShareParams } from './lib/share';
 export type LastCheck =
   | { kind: 'token'; scan: TokenScan }
   | { kind: 'link'; check: LinkCheck };
-
-type TabId = 'token' | 'link' | 'content';
-
-const TABS: { id: TabId; label: string }[] = [
-  { id: 'token', label: 'Check Token' },
-  { id: 'link', label: 'Check Link' },
-  { id: 'content', label: 'Make Content' },
-];
 
 function IconToken() {
   return (
@@ -46,10 +40,20 @@ function IconContent() {
   );
 }
 
+function IconLearn() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5v-13z" />
+      <path d="M20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5a1.5 1.5 0 001.5-1.5v-13z" />
+    </svg>
+  );
+}
+
 const ICONS: Record<TabId, ReactNode> = {
   token: <IconToken />,
   link: <IconLink />,
   content: <IconContent />,
+  learn: <IconLearn />,
 };
 
 export default function App() {
@@ -82,7 +86,8 @@ export default function App() {
           Check<span>First</span>
         </div>
         <p className="tagline">
-          Check a token, check a link, then make the content. Check first, trust later.
+          Check a token, check a link, make the content — and learn the four traps.
+          Check first, trust later.
         </p>
         <div className="header-meta">
           <span className="pill">
@@ -152,6 +157,15 @@ export default function App() {
           hidden={tab !== 'content'}
         >
           <ContentTab lastCheck={lastCheck} />
+        </section>
+
+        <section
+          role="tabpanel"
+          id="panel-learn"
+          aria-labelledby="tab-learn"
+          hidden={tab !== 'learn'}
+        >
+          <LearnTab onOpenTab={(next) => setTab(next)} />
         </section>
       </main>
 
