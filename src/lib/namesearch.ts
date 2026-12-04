@@ -193,7 +193,13 @@ export function parseSearchRows(json: unknown): SearchRow[] {
  *  outrank the real token whose liquidity is spread over many pools — typing
  *  "BONK" offered the $1.7M impostor first and the real token second. Summing
  *  liquidity and 24h volume per token fixes the order, while the deepest
- *  pair's identity and creation time are kept. Pure. */
+ *  pair's identity and creation time are kept.
+ *
+ *  The fold key is the token address alone, not chain + address: the same
+ *  token on another chain is still the same token, so it folds in too and is
+ *  offered once, checked on its deepest pair. A different address on another
+ *  chain — USDC on Ethereum vs Base — still gets its own row, so a shared
+ *  ticker becomes a picker instead of a silent guess. Pure. */
 export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
   const byKey = new Map<string, SearchRow>();
   const add = (a: number | null, b: number | null): number | null =>
@@ -204,7 +210,7 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
     return Math.min(a, b);
   };
   for (const row of rows) {
-    const key = `${row.chain.toLowerCase()}:${row.address.toLowerCase()}`;
+    const key = row.address.toLowerCase();
     const seen = byKey.get(key);
     if (seen == null) {
       byKey.set(key, { ...row, oldestPairAt: row.pairCreatedAt, pairCount: 1 });
