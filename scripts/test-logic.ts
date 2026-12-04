@@ -55,7 +55,7 @@ import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
 import { bestChainForAddress, chainIsScored, evmUnavailableNote } from '../src/lib/evmscan';
-import { chainLabel, isScoredChain, aggregateByToken } from '../src/lib/namesearch';
+import { chainLabel, isScoredChain, aggregateByToken, rowAgeLabel } from '../src/lib/namesearch';
 import {
   EVM_CHAINS,
   classifyInput,
@@ -1841,6 +1841,37 @@ check(
   'the folded row keeps the deepest pair for re-checking',
   rankedBonk[0]?.pairAddress === 'pair-RealBonk-120000000',
   String(rankedBonk[0]?.pairAddress),
+);
+
+// The live failure: a two-day-old impostor with DexScreener's $49M pair figure
+// against $1 of volume was offered first, above the real token.
+const liveCase = rankMatches(
+  [
+    { ...pairRow('Impostor', 'solana', 49_100_000), volume24hUsd: 1, pairCreatedAt: Date.now() - 2 * 86_400_000 },
+    { ...pairRow('RealBonk', 'solana', 195_800), volume24hUsd: 4_000_000, pairCreatedAt: Date.now() - 1439 * 86_400_000 },
+  ],
+  'BONK',
+);
+check(
+  'trading volume outranks a bigger pool number',
+  liveCase[0]?.address === 'RealBonk',
+  JSON.stringify(liveCase.map((row) => [row.address, row.liquidityUsd, row.volume24hUsd])),
+);
+check(
+  'the picker can show how old each match is',
+  rowAgeLabel(Date.now() - 2 * 86_400_000) === '2 days old' &&
+    rowAgeLabel(Date.now() - 1439 * 86_400_000) === '3 years old',
+  `${rowAgeLabel(Date.now() - 2 * 86_400_000)} / ${rowAgeLabel(Date.now() - 1439 * 86_400_000)}`,
+);
+check('an unknown age says so', rowAgeLabel(null) === null);
+const aged = aggregateByToken([
+  { ...pairRow('0xaaaa', 'base', 100), pairCreatedAt: 5_000 },
+  { ...pairRow('0xaaaa', 'base', 50), pairCreatedAt: 1_000 },
+]);
+check(
+  'the folded row remembers its oldest pair',
+  aged[0]?.oldestPairAt === 1_000 && aged[0]?.pairCount === 2,
+  JSON.stringify({ oldest: aged[0]?.oldestPairAt, pairs: aged[0]?.pairCount }),
 );
 
 console.log('');

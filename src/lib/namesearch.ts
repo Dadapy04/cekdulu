@@ -84,6 +84,14 @@ const CHAIN_LABELS: Record<string, string> = {
   shape: 'Shape',
   cyber: 'Cyber',
   redstone: 'Redstone',
+  tron: 'Tron',
+  near: 'Near',
+  sui: 'Sui',
+  aptos: 'Aptos',
+  ton: 'TON',
+  stellar: 'Stellar',
+  injective: 'Injective',
+  osmosis: 'Osmosis',
 };
 
 export function chainLabel(chain: string): string {
@@ -136,6 +144,11 @@ export interface SearchRow {
   priceUsd: number | null;
   pairCreatedAt: number | null;
   pairAddress: string;
+  /** Set by aggregateByToken: the earliest pair the token has, and how many
+   *  pairs answered. A copycat is new and trades on one pair; the token people
+   *  mean is old and everywhere. */
+  oldestPairAt?: number | null;
+  pairCount?: number;
 }
 
 /** Read DexScreener's search answer. Anything unreadable is dropped instead of
@@ -185,11 +198,16 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
   const byKey = new Map<string, SearchRow>();
   const add = (a: number | null, b: number | null): number | null =>
     a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+  const earliest = (a: number | null | undefined, b: number | null | undefined): number | null => {
+    if (a == null) return b ?? null;
+    if (b == null) return a;
+    return Math.min(a, b);
+  };
   for (const row of rows) {
     const key = `${row.chain.toLowerCase()}:${row.address.toLowerCase()}`;
     const seen = byKey.get(key);
     if (seen == null) {
-      byKey.set(key, { ...row });
+      byKey.set(key, { ...row, oldestPairAt: row.pairCreatedAt, pairCount: 1 });
       continue;
     }
     const deeper = (row.liquidityUsd ?? 0) > (seen.liquidityUsd ?? 0) ? row : seen;
@@ -197,9 +215,23 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
       ...deeper,
       liquidityUsd: add(seen.liquidityUsd, row.liquidityUsd),
       volume24hUsd: add(seen.volume24hUsd, row.volume24hUsd),
+      oldestPairAt: earliest(seen.oldestPairAt, row.pairCreatedAt),
+      pairCount: (seen.pairCount ?? 1) + 1,
     });
   }
   return [...byKey.values()];
+}
+
+/** "2 days old" / "3 years old", for the picker row. Null when unknown. */
+export function rowAgeLabel(pairCreatedAt: number | null | undefined, now = Date.now()): string | null {
+  if (pairCreatedAt == null || !Number.isFinite(pairCreatedAt)) return null;
+  const days = Math.max(0, Math.floor((now - pairCreatedAt) / 86_400_000));
+  if (days < 1) return 'less than a day old';
+  if (days === 1) return '1 day old';
+  if (days < 60) return `${days} days old`;
+  const years = Math.floor(days / 365);
+  if (years < 1) return `${Math.floor(days / 30)} months old`;
+  return years === 1 ? '1 year old' : `${years} years old`;
 }
 
 /** How well one row answers the query: 0 is the exact ticker, 3 is only a
@@ -229,8 +261,18 @@ export function rankMatches(rows: SearchRow[], query: string): RankedMatch[] {
             : 3;
     ranked.push({ ...row, tier });
   }
+  // Liquidity alone cannot tell a real token from a copycat: live, a two-day-old
+  // impostor carried DexScreener's $49M pair figure against $1 of 24h volume,
+  // and outranked the real token with its $700K. Trading volume is what makes a
+  // token "the one people mean"; age breaks the remaining ties, because a
+  // copycat is by definition new.
+  const age = (row: RankedMatch): number => row.oldestPairAt ?? Number.MAX_SAFE_INTEGER;
   return ranked.sort(
-    (a, b) => a.tier - b.tier || (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0),
+    (a, b) =>
+      a.tier - b.tier ||
+      (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0) ||
+      age(a) - age(b) ||
+      (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0),
   );
 }
 

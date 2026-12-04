@@ -12,7 +12,7 @@ import { tokenCardModel } from '../lib/sharecard';
 import { downloadShareCard } from '../lib/sharecardimage';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import { extractMints } from '../lib/mintinput';
-import { classifyInput, pickMatch, rankMatches, type RankedMatch } from '../lib/namesearch';
+import { classifyInput, pickMatch, rankMatches, rowAgeLabel, type RankedMatch } from '../lib/namesearch';
 import {
   EVM_SCOPE_NOTE,
   checkEvm,
@@ -178,6 +178,18 @@ export default function TokenTab({
   const [picker, setPicker] = useState<{ query: string; options: RankedMatch[] } | null>(
     null,
   );
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  // The picker renders below the form, so on a phone it can land off-screen:
+  // the tap that opened it would look like it did nothing.
+  useEffect(() => {
+    if (picker == null) return;
+    const el = pickerRef.current;
+    if (el == null) return;
+    if (el.getBoundingClientRect().top > window.innerHeight - 160) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [picker]);
   const [searchNote, setSearchNote] = useState<string | null>(null);
   // Only the newest run may write to the UI: pressing Enter mid-scan used
   // to let an older AI explanation land on top of a newer result.
@@ -754,11 +766,16 @@ export default function TokenTab({
       </div>
 
       {mode === 'token' && picker != null && (
-        <div className="card" aria-live="polite">
+        <div className="card" aria-live="polite" ref={pickerRef}>
           <h2>Which token?</h2>
           <p className="hint">
             “{picker.query}” matches more than one token. Tap the one you mean —
             nothing is checked until you pick.
+          </p>
+          <p className="hint">
+            These are the matches DexScreener returned, ranked by trading volume and
+            age: a copycat with a big pool number cannot jump ahead. If the token you
+            mean is not here, paste its contract address.
           </p>
           {picker.options.map((option) => (
             <button
@@ -783,7 +800,11 @@ export default function TokenTab({
               <span style={{ textAlign: 'right' }}>
                 {option.chainLabel}
                 <br />
-                <span className="hint">{fmtUsd(option.liquidityUsd)} total liquidity</span>
+                <span className="hint">
+                  {fmtUsd(option.liquidityUsd)} liq · {fmtUsd(option.volume24hUsd)} 24h
+                </span>
+                <br />
+                <span className="hint">{rowAgeLabel(option.oldestPairAt) ?? 'age unknown'}</span>
               </span>
             </button>
           ))}
