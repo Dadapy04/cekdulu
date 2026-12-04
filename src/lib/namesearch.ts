@@ -57,6 +57,7 @@ const CHAIN_LABELS: Record<string, string> = {
   era: 'zkSync',
   mode: 'Mode',
   sei: 'Sei',
+  seiv2: 'Sei',
   berachain: 'Berachain',
   unichain: 'Unichain',
   worldchain: 'World Chain',
@@ -173,6 +174,34 @@ export function parseSearchRows(json: unknown): SearchRow[] {
   return out;
 }
 
+/** Fold a token's pairs into a single row before ranking.
+ *
+ *  DexScreener answers per PAIR, so a copycat with one deep pool used to
+ *  outrank the real token whose liquidity is spread over many pools — typing
+ *  "BONK" offered the $1.7M impostor first and the real token second. Summing
+ *  liquidity and 24h volume per token fixes the order, while the deepest
+ *  pair's identity and creation time are kept. Pure. */
+export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
+  const byKey = new Map<string, SearchRow>();
+  const add = (a: number | null, b: number | null): number | null =>
+    a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+  for (const row of rows) {
+    const key = `${row.chain.toLowerCase()}:${row.address.toLowerCase()}`;
+    const seen = byKey.get(key);
+    if (seen == null) {
+      byKey.set(key, { ...row });
+      continue;
+    }
+    const deeper = (row.liquidityUsd ?? 0) > (seen.liquidityUsd ?? 0) ? row : seen;
+    byKey.set(key, {
+      ...deeper,
+      liquidityUsd: add(seen.liquidityUsd, row.liquidityUsd),
+      volume24hUsd: add(seen.volume24hUsd, row.volume24hUsd),
+    });
+  }
+  return [...byKey.values()];
+}
+
 /** How well one row answers the query: 0 is the exact ticker, 3 is only a
  *  loose match. Ties are broken by liquidity, never by chance. */
 export type MatchTier = 0 | 1 | 2 | 3;
@@ -182,16 +211,12 @@ export interface RankedMatch extends SearchRow {
 }
 
 /** Rank matches: exact ticker first, then exact name, then a name that really
- *  contains the query, then everything else — deeper liquidity breaks a tie.
- *  The same token on two pairs is offered once. Pure. */
+ *  contains the query, then everything else — total liquidity breaks a tie.
+ *  The same token is offered once, with its pairs folded together. Pure. */
 export function rankMatches(rows: SearchRow[], query: string): RankedMatch[] {
   const q = query.trim().toLowerCase();
-  const seen = new Set<string>();
   const ranked: RankedMatch[] = [];
-  for (const row of rows) {
-    const key = `${row.chain}:${row.address.toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+  for (const row of aggregateByToken(rows)) {
     const symbol = row.symbol.toLowerCase();
     const name = row.name.toLowerCase();
     const tier: MatchTier =

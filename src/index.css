@@ -1467,6 +1467,8 @@ ol.next-steps .step-because {
   max-width: 560px;
   max-height: 88vh;
   overflow-y: auto;
+  /* Keep the sheet's own scroll from dragging the page behind it. */
+  overscroll-behavior: contain;
   padding: 18px 16px 22px;
   border: 1px solid var(--border);
   border-bottom: none;
@@ -1476,12 +1478,19 @@ ol.next-steps .step-because {
   -webkit-overflow-scrolling: touch;
 }
 
+/* The title and the close button stay reachable while the sheet scrolls. */
 .sheet-head {
+  position: sticky;
+  top: -18px;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 4px;
+  margin: -18px -16px 4px;
+  padding: 18px 16px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid transparent;
 }
 
 .sheet h2 {
@@ -1528,4 +1537,30 @@ ul.about-list li {
 
 ul.about-list strong {
   color: var(--text);
+}
+
+
+/* The name-search picker is a card row, not the wallet check's hairline row:
+   the two shared .holder-btn, and the later rule stripped the picker's card
+   look. Scoped so both keep their own shape. */
+.holder-btn.picker-row {
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.holder-btn.picker-row:hover {
+  background: var(--surface-3);
+}
+
+.holder-btn.picker-row:active {
+  background: var(--surface-3);
+}
+
+.picker-addr {
+  font-size: 11px;
+  color: var(--muted-2);
 }

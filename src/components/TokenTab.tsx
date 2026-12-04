@@ -764,7 +764,7 @@ export default function TokenTab({
             <button
               key={`${option.chain}:${option.address}`}
               type="button"
-              className="holder-btn"
+              className="holder-btn picker-row"
               onClick={() => {
                 if (option.chain === 'solana') void run(option.address);
                 else void runEvm(option.address, option.chain);
@@ -775,11 +775,15 @@ export default function TokenTab({
                 {option.symbol}
                 <br />
                 <span className="hint">{option.name}</span>
+                <br />
+                <span className="mono picker-addr">
+                  {option.address.slice(0, 6)}…{option.address.slice(-4)}
+                </span>
               </span>
               <span style={{ textAlign: 'right' }}>
                 {option.chainLabel}
                 <br />
-                <span className="hint">{fmtUsd(option.liquidityUsd)} liquidity</span>
+                <span className="hint">{fmtUsd(option.liquidityUsd)} total liquidity</span>
               </span>
             </button>
           ))}

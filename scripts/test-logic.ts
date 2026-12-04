@@ -55,7 +55,7 @@ import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
 import { bestChainForAddress, chainIsScored, evmUnavailableNote } from '../src/lib/evmscan';
-import { chainLabel, isScoredChain } from '../src/lib/namesearch';
+import { chainLabel, isScoredChain, aggregateByToken } from '../src/lib/namesearch';
 import {
   EVM_CHAINS,
   classifyInput,
@@ -1785,6 +1785,62 @@ check(
   'plain prose is not flagged as a lure',
   !quietCheck.flags.some((flag) => flag.label.includes('wallet secret')),
   quietCheck.flags.map((flag) => flag.label).join(' | '),
+);
+
+// ---------- Name-search ranking ----------
+//
+// Typing "BONK" live offered a $1.7M-liquidity impostor first and the real
+// token second, because ranking compared ONE pair per token. Pairs of the same
+// token are now folded together before ranking.
+
+const pairRow = (address: string, chain: string, liquidityUsd: number): SearchRow =>
+  ({
+    chain,
+    chainLabel: chain,
+    dexId: 'test',
+    address,
+    symbol: 'BONK',
+    name: 'Bonk',
+    liquidityUsd,
+    volume24hUsd: 1_000,
+    priceUsd: null,
+    pairCreatedAt: null,
+    pairAddress: `pair-${address}-${liquidityUsd}`,
+  }) as SearchRow;
+
+const folded = aggregateByToken([
+  pairRow('0xaaaa', 'base', 100),
+  pairRow('0xaaaa', 'base', 50),
+]);
+check(
+  'pairs of one token fold into one row',
+  folded.length === 1 && folded[0].liquidityUsd === 150,
+  JSON.stringify({ rows: folded.length, liquidity: folded[0]?.liquidityUsd }),
+);
+
+const rankedBonk = rankMatches(
+  [
+    pairRow('FakeBonk', 'solana', 1_710_000),
+    pairRow('RealBonk', 'solana', 198_900),
+    pairRow('RealBonk', 'solana', 120_000_000),
+    pairRow('RealBonk', 'base', 80_000_000),
+  ],
+  'BONK',
+);
+check(
+  'the real token outranks a copycat with one deep pool',
+  rankedBonk[0]?.address === 'RealBonk',
+  JSON.stringify(rankedBonk.map((row) => [row.address, row.liquidityUsd])),
+);
+check(
+  'a token is offered once, however many pairs it has',
+  rankedBonk.filter((row) => row.address === 'RealBonk').length === 1,
+  String(rankedBonk.length),
+);
+check(
+  'the folded row keeps the deepest pair for re-checking',
+  rankedBonk[0]?.pairAddress === 'pair-RealBonk-120000000',
+  String(rankedBonk[0]?.pairAddress),
 );
 
 console.log('');
