@@ -154,6 +154,12 @@ export const SUGGESTIONS: Suggestion[] = [
     address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
   },
   {
+    symbol: 'SOL',
+    name: 'Solana',
+    chain: 'Solana',
+    address: 'So11111111111111111111111111111111111111112',
+  },
+  {
     symbol: 'PYUSD',
     name: 'PayPal USD',
     chain: 'Solana',
