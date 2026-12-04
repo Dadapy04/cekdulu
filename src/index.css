@@ -131,7 +131,10 @@ body {
   margin: 0 -16px 14px;
   padding: 10px 16px;
   border-bottom: 1px solid rgba(38, 49, 74, 0.55);
-  background: linear-gradient(180deg, rgba(8, 11, 18, 0.97), rgba(8, 11, 18, 0.78));
+  /* Opaque: a blurred bar that fades to 0.78 let the text scrolling under it
+     show through, so a lesson heading ghosted behind the tabs. The blur stays for
+     the edges; the colour is solid so nothing reads through it. */
+  background: #080b12;
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
