@@ -172,7 +172,11 @@ found named X — try the contract address", never a guess.
 
 A Solana token can be read deeply here (mint and freeze authority, holder
 distribution, pool vaults). An EVM token cannot, so the app never pretends the
-same depth. Every EVM card says: **"EVM quick check — honeypot, buy/sell tax and
+same depth. **Any** chain DexScreener knows resolves — the deepest market for
+the address wins — and the four chains with a verified honeypot.is id
+(Ethereum, BSC, Base, Arbitrum) get a score; every other chain shows the market
+basics only, naming the chain and saying the scored check does not cover it.
+Every scored EVM card says: **"EVM quick check — honeypot, buy/sell tax and
 liquidity only. The full Solana-style checks do not apply to this chain."**
 
 - `GET api.honeypot.is/v2/IsHoneypot?address=<0x>&chainID=<id>` — direct from

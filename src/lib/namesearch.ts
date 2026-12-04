@@ -13,7 +13,9 @@
 
 import { isBase58Pubkey } from './mintinput';
 
-/** The EVM chains the quick check can read, by DexScreener's chain id. */
+/** The chains the SCORED quick check can read, by DexScreener's chain id.
+ *  These four ids are the ones verified live against honeypot.is — a chain
+ *  id is never guessed, because the wrong id would read another chain. */
 export const EVM_CHAINS: Record<string, { id: number; label: string }> = {
   ethereum: { id: 1, label: 'Ethereum' },
   bsc: { id: 56, label: 'BSC' },
@@ -21,8 +23,77 @@ export const EVM_CHAINS: Record<string, { id: number; label: string }> = {
   arbitrum: { id: 42161, label: 'Arbitrum' },
 };
 
+/** Readable names for the chains DexScreener reports. Labels only: a chain
+ *  missing from here still works (its slug is shown) and a wrong label can
+ *  never affect a check, because no chain id is taken from this map. */
+const CHAIN_LABELS: Record<string, string> = {
+  solana: 'Solana',
+  ethereum: 'Ethereum',
+  eth: 'Ethereum',
+  bsc: 'BSC',
+  bnb: 'BSC',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  polygon: 'Polygon',
+  'polygon-zkevm': 'Polygon zkEVM',
+  polygon_zkevm: 'Polygon zkEVM',
+  optimism: 'Optimism',
+  op: 'Optimism',
+  avalanche: 'Avalanche',
+  fantom: 'Fantom',
+  sonic: 'Sonic',
+  cronos: 'Cronos',
+  gnosis: 'Gnosis',
+  xdai: 'Gnosis',
+  celo: 'Celo',
+  moonbeam: 'Moonbeam',
+  moonriver: 'Moonriver',
+  metis: 'Metis',
+  mantle: 'Mantle',
+  blast: 'Blast',
+  linea: 'Linea',
+  scroll: 'Scroll',
+  zksync: 'zkSync',
+  era: 'zkSync',
+  mode: 'Mode',
+  sei: 'Sei',
+  berachain: 'Berachain',
+  unichain: 'Unichain',
+  worldchain: 'World Chain',
+  hyperevm: 'HyperEVM',
+  plasma: 'Plasma',
+  apechain: 'ApeChain',
+  soneium: 'Soneium',
+  ink: 'Ink',
+  bob: 'BOB',
+  taiko: 'Taiko',
+  zora: 'Zora',
+  manta: 'Manta Pacific',
+  opbnb: 'opBNB',
+  aurora: 'Aurora',
+  harmony: 'Harmony',
+  core: 'Core',
+  dogechain: 'Dogechain',
+  kava: 'Kava',
+  pulsechain: 'PulseChain',
+  telos: 'Telos',
+  fraxtal: 'Fraxtal',
+  katana: 'Katana',
+  monad: 'Monad',
+  shape: 'Shape',
+  cyber: 'Cyber',
+  redstone: 'Redstone',
+};
+
 export function chainLabel(chain: string): string {
-  return EVM_CHAINS[chain]?.label ?? (chain === 'solana' ? 'Solana' : chain);
+  const key = chain.toLowerCase();
+  return EVM_CHAINS[key]?.label ?? CHAIN_LABELS[key] ?? chain;
+}
+
+/** True when the scored honeypot quick check can read this chain. Every
+ *  other chain still gets its DexScreener market basics, never an error. */
+export function isScoredChain(chain: string): boolean {
+  return EVM_CHAINS[chain.toLowerCase()] != null;
 }
 
 export type TokenInput =

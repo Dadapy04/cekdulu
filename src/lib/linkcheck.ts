@@ -84,6 +84,25 @@ const OFFICIAL_DOMAINS = new Set([
   'twitter.com', 'github.com', 'dexscreener.com', 'birdeye.so', 'solscan.io',
 ]);
 
+/** Wording that only a wallet-stealing message needs. Scanned in the prose
+ *  that came with a link, never in the address itself — a real site does not
+ *  ask for a seed phrase, and it does not rush you. */
+const LURE_PHRASES = [
+  'seed phrase',
+  'secret phrase',
+  'recovery phrase',
+  'private key',
+  'connect your wallet',
+  'validate your wallet',
+  'verify your wallet',
+  'sync your wallet',
+  'restore your wallet',
+  'unlock your wallet',
+  'claim before',
+  'last chance',
+  'double your',
+];
+
 /** The labels of a host, so a word only matches where it stands on its
  *  own: "freecodecamp.org" is one label, not "free" + "code" + "camp". */
 function hostLabels(host: string): string[] {
@@ -244,6 +263,16 @@ export function checkLink(raw: string): LinkCheck {
         shownHost.endsWith(`.${bare}`));
     if (shownHost != null && !related) {
       add('high', 'Display text ≠ real destination', `The text shows ${shownHost}, but the link actually goes to ${host}. This is a classic phishing trick.`, 40);
+    }
+  }
+
+  // Wallet-stealing wording in the message that came with the link. The
+  // drainer checks above read the URL; a lure lives in the prose.
+  if (displayText != null) {
+    const prose = displayText.toLowerCase();
+    const lure = LURE_PHRASES.find((phrase) => prose.includes(phrase));
+    if (lure != null) {
+      add('medium', 'Asks for a wallet secret or rushes you', `The message that came with this link says “${lure}”. No real site needs your seed phrase or private key, and none needs a wallet connection you were hurried into.`, 20);
     }
   }
 

@@ -421,7 +421,7 @@ export default function TokenTab({
       if (runId.current !== id) return;
       if (resolved == null) {
         setError(
-          'No Ethereum, BSC, Base or Arbitrum market was found for this address, so the EVM quick check cannot run.',
+          'DexScreener has no market for this address on any chain yet, so there is nothing to check. A brand-new token may not be trading, or the address may belong to a different chain than the pool you mean.',
         );
         return;
       }
@@ -479,7 +479,10 @@ export default function TokenTab({
       if (runId.current !== id) return;
       setError(friendlyError(err));
     } finally {
-      if (runId.current === id) setLoading(false);
+      if (runId.current === id) {
+        setLoading(false);
+        setSearchBusy(false);
+      }
     }
   }
 

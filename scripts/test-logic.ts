@@ -54,6 +54,8 @@ import type { DeepCheck } from '../src/lib/deep';
 import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
+import { bestChainForAddress, chainIsScored, evmUnavailableNote } from '../src/lib/evmscan';
+import { chainLabel, isScoredChain } from '../src/lib/namesearch';
 import {
   EVM_CHAINS,
   classifyInput,
@@ -1718,6 +1720,72 @@ check(
 check('loadRecent only returns its own kind', loadRecent('link').every((r) => r.kind === 'link'));
 clearRecent('token');
 check('clearRecent empties that kind', loadRecent('token').length === 0);
+
+// ---------- EVM chain coverage ----------
+//
+// The old resolver only accepted the four scored chains, so a token trading
+// on any other EVM chain hit "no market was found" even though DexScreener
+// had its pair. It now resolves the deepest market on ANY chain and lets the
+// card fall back to market basics.
+
+const chainRows = [
+  { chain: 'polygon', address: '0xAbC', liquidityUsd: 2_000_000 },
+  { chain: 'ethereum', address: '0xabc', liquidityUsd: 50_000 },
+  { chain: 'polygon', address: '0xdef', liquidityUsd: 9_000_000 },
+] as unknown as SearchRow[];
+
+check(
+  'the deepest market for that address wins, on any chain',
+  bestChainForAddress(chainRows, '0xabc') === 'polygon',
+  String(bestChainForAddress(chainRows, '0xabc')),
+);
+check(
+  "another address's deeper pair does not win",
+  bestChainForAddress(chainRows, '0xABC') !== null &&
+    bestChainForAddress(chainRows, '0xABC') === 'polygon',
+  String(bestChainForAddress(chainRows, '0xABC')),
+);
+check('no pair anywhere resolves to null', bestChainForAddress([], '0xabc') === null);
+check(
+  'a chain slug gets a readable name',
+  chainLabel('polygon') === 'Polygon' && chainLabel('avalanche') === 'Avalanche',
+  chainLabel('polygon'),
+);
+check('an unknown chain keeps its slug', chainLabel('somechain') === 'somechain', chainLabel('somechain'));
+check(
+  'only the four verified chains are scored',
+  isScoredChain('base') && isScoredChain('arbitrum') && !isScoredChain('polygon'),
+);
+check(
+  'chainIsScored matches isScoredChain',
+  chainIsScored('BSC') === true && chainIsScored('avalanche') === false,
+);
+check(
+  'the basics note names the chain and the scored set',
+  evmUnavailableNote('polygon').includes('Polygon') &&
+    evmUnavailableNote('polygon').includes('Ethereum, BSC, Base and Arbitrum'),
+  evmUnavailableNote('polygon'),
+);
+
+// ---------- Link text lures ----------
+
+const lureCheck = checkLink('Validate your wallet at https://example.org/go');
+check(
+  'wallet-stealing wording in the message is flagged',
+  lureCheck.flags.some((flag) => flag.detail.includes('validate your wallet')),
+  lureCheck.flags.map((flag) => flag.label).join(' | '),
+);
+check(
+  'that wording alone is at least a caution',
+  lureCheck.riskScore >= 15,
+  String(lureCheck.riskScore),
+);
+const quietCheck = checkLink('Interesting read https://example.org/post');
+check(
+  'plain prose is not flagged as a lure',
+  !quietCheck.flags.some((flag) => flag.label.includes('wallet secret')),
+  quietCheck.flags.map((flag) => flag.label).join(' | '),
+);
 
 console.log('');
 if (failures === 0) {

@@ -289,3 +289,8 @@ answer is in English.
 16. Typing "USDC" and the picker of its four chains, with each liquidity.
 17. An EVM quick check (BONK on Base), with the honest "EVM quick check —
     honeypot, buy/sell tax and liquidity only" line.
+18. The About sheet, scrolled to "What it can prove" and "What it cannot prove"
+    — the two sections a judge will read to test whether the claims hold.
+19. A token on a chain the scored check does not cover (for example a Polygon
+    meme token by name), showing the market basics and the note that names the
+    chain instead of a score.

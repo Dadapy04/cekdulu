@@ -15,6 +15,7 @@
 import {
   EVM_CHAINS,
   chainLabel,
+  isScoredChain,
   parseSearchRows,
   type SearchRow,
 } from './namesearch';
@@ -108,8 +109,11 @@ export function marketFromPairs(
   chain: string,
   now = Date.now(),
 ): EvmMarket | null {
+  const target = chain.toLowerCase();
   const own = rows.filter(
-    (row) => row.chain === chain && row.address.toLowerCase() === address.toLowerCase(),
+    (row) =>
+      row.chain.toLowerCase() === target &&
+      row.address.toLowerCase() === address.toLowerCase(),
   );
   if (own.length === 0) return null;
   own.sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
@@ -242,6 +246,16 @@ export const EVM_UNAVAILABLE_NOTE =
   'Full risk check is not available for this chain yet — these are the market ' +
   'basics only, not a score.';
 
+/** The same note, naming the chain, so a Polygon token does not read as a
+ *  generic failure. */
+export function evmUnavailableNote(chain: string): string {
+  return (
+    `Full risk check is not available for ${chainLabel(chain)} yet — these are ` +
+    'the market basics only, not a score. The scored quick check covers ' +
+    'Ethereum, BSC, Base and Arbitrum.'
+  );
+}
+
 // ---------- Network ----------
 
 const DEX_SEARCH = 'https://api.dexscreener.com/latest/dex/search?q=';
@@ -277,17 +291,30 @@ async function fetchPairs(address: string): Promise<SearchRow[]> {
   return json == null ? [] : parseSearchRows(json);
 }
 
-/** The supported chain with the deepest market for this EVM address, or null
- *  when no supported chain has a pair for it. */
-export async function resolveEvmChain(address: string): Promise<string | null> {
-  const own = (await fetchPairs(address)).filter(
-    (row) => row.address.toLowerCase() === address.toLowerCase(),
+/** The chain whose market for this address is the real one: the deepest pair
+ *  wins, on ANY chain DexScreener knows. Restricting this to the scored
+ *  chains made every serverless-chain token ("Polygon", "Avalanche", …) end
+ *  in an error, which is a dead end rather than an honest answer. A chain the
+ *  quick check cannot score still returns market basics, so this always
+ *  resolves to something. Pure. */
+export function bestChainForAddress(rows: SearchRow[], address: string): string | null {
+  const own = rows.filter(
+    (row) => row.address.toLowerCase() === address.toLowerCase() && row.chain !== '',
   );
+  if (own.length === 0) return null;
   own.sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
-  for (const row of own) {
-    if (EVM_CHAINS[row.chain] != null) return row.chain;
-  }
-  return null;
+  return own[0].chain;
+}
+
+/** Whether the resolved chain gets a scored check or only the market basics. */
+export function chainIsScored(chain: string): boolean {
+  return isScoredChain(chain);
+}
+
+/** The supported chain with the deepest market for this EVM address, or null
+ *  when DexScreener has no pair for it on any chain. */
+export async function resolveEvmChain(address: string): Promise<string | null> {
+  return bestChainForAddress(await fetchPairs(address), address);
 }
 
 /** Market data for one token on one EVM chain. */
@@ -303,7 +330,7 @@ export async function fetchHoneypotFacts(
   address: string,
   chain: string,
 ): Promise<HoneypotFacts | null> {
-  const id = EVM_CHAINS[chain]?.id;
+  const id = EVM_CHAINS[chain.toLowerCase()]?.id;
   if (id == null) return null;
   const json = await getJson<unknown>(
     `${HONEYPOT}?address=${encodeURIComponent(address)}&chainID=${id}`,
@@ -314,16 +341,17 @@ export async function fetchHoneypotFacts(
 /** Check one EVM token. An unsupported chain, or an unanswered honeypot test,
  *  gives the market basics and an honest note — never a made-up score. */
 export async function checkEvm(address: string, chain: string): Promise<EvmResult> {
+  const key = chain.toLowerCase();
   const [market, facts] = await Promise.all([
-    fetchEvmMarket(address, chain),
-    fetchHoneypotFacts(address, chain),
+    fetchEvmMarket(address, key),
+    fetchHoneypotFacts(address, key),
   ]);
-  if (EVM_CHAINS[chain] == null || facts == null) {
+  if (!isScoredChain(key) || facts == null) {
     return {
       kind: 'basics',
-      basics: { address, chain, chainLabel: chainLabel(chain), market },
-      note: EVM_UNAVAILABLE_NOTE,
+      basics: { address, chain: key, chainLabel: chainLabel(key), market },
+      note: evmUnavailableNote(key),
     };
   }
-  return { kind: 'check', check: scoreEvm(address, chain, facts, market) };
+  return { kind: 'check', check: scoreEvm(address, key, facts, market) };
 }

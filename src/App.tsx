@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import TokenTab from './components/TokenTab';
 import LinkTab from './components/LinkTab';
 import ContentTab from './components/ContentTab';
+import AboutSheet from './components/AboutSheet';
 import type { TokenScan } from './lib/scan';
 import type { LinkCheck } from './lib/linkcheck';
 import { parseShareParams } from './lib/share';
@@ -57,6 +58,7 @@ export default function App() {
   const [share] = useState(() => parseShareParams(window.location.search));
   const [tab, setTab] = useState<TabId>(share?.kind ?? 'token');
   const [lastCheck, setLastCheck] = useState<LastCheck | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   /** Roving focus + arrow keys, the way a real tablist behaves. */
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
@@ -87,7 +89,9 @@ export default function App() {
             <span className="live-dot" aria-hidden="true" />
             SLAY HACKS 2026
           </span>
-          <span className="header-note">Live on-chain data</span>
+          <button type="button" className="about-btn" onClick={() => setAboutOpen(true)}>
+            About
+          </button>
         </div>
       </header>
 
@@ -159,7 +163,14 @@ export default function App() {
           On-chain data via Cloudflare Worker proxy + DexScreener + RugCheck + Jupiter.
         </p>
         <p>The link check is a heuristic, not a security vendor verdict. Not financial advice.</p>
+        <p>
+          <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
+            What this app does and does not prove
+          </button>
+        </p>
       </footer>
+
+      <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 }
