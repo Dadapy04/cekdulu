@@ -801,7 +801,7 @@ export default function TokenTab({
                 {option.chainLabel}
                 <br />
                 <span className="hint">
-                  {fmtUsd(option.liquidityUsd)} liq · {fmtUsd(option.volume24hUsd)} 24h
+                  {fmtUsd(option.liquidityUsd)} total liq · {fmtUsd(option.volume24hUsd)} total 24h
                 </span>
                 <br />
                 <span className="hint">{rowAgeLabel(option.oldestPairAt) ?? 'age unknown'}</span>
