@@ -1,6 +1,6 @@
 // "About" — what this app is actually for, in one place.
 //
-// A sheet rather than a fourth tab: the brief keeps the three-tab layout, and
+// A sheet rather than a sixth tab: the five tabs stay for the checks, and
 // the honest scope (what CheckFirst can prove, and what it cannot) belongs
 // next to the checks, not buried in a README. Everything here is true of the
 // code as it stands; nothing promises a depth the app does not have.

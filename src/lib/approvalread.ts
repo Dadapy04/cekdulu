@@ -11,6 +11,11 @@ export interface ApprovalRead {
   delegate: string | null;
   /** How much that address can move, in token units; null for unlimited. */
   delegatedAmount: number | null;
+  /** The delegated amount in base units, exactly as the RPC answered it —
+   *  null when the answer carried no delegated amount, or it was not a
+   *  digit string. A delegate with a null raw amount is unparseable, not
+   *  unlimited: the card says "unknown amount", never "whole balance". */
+  delegatedRaw: string | null;
   /** True when another address can close the account, taking its rent. */
   closable: boolean;
 }
@@ -41,17 +46,17 @@ export function readApprovalEntry(value: unknown): ApprovalRead | null {
   const closeAuthority = typeof i.closeAuthority === 'string' ? i.closeAuthority : null;
   const decimals = i.tokenAmount?.decimals;
   const raw = i.delegatedAmount?.amount;
+  const delegatedRaw =
+    delegate != null && typeof raw === 'string' && /^[0-9]+$/.test(raw) ? raw : null;
   const delegatedAmount =
-    delegate != null &&
-    typeof raw === 'string' &&
-    typeof decimals === 'number' &&
-    /^[0-9]+$/.test(raw)
-      ? Number(raw) / 10 ** decimals
+    delegatedRaw != null && typeof decimals === 'number'
+      ? Number(delegatedRaw) / 10 ** decimals
       : null;
 
   return {
     delegate,
     delegatedAmount,
+    delegatedRaw,
     // A close authority equal to the account's own owner closes nothing new.
     closable: closeAuthority != null && closeAuthority !== accountOwner,
   };

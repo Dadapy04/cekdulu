@@ -44,11 +44,13 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
 
   const fromCheck = lastCheck != null ? summaryOf(lastCheck) : null;
 
-  // A new check result invalidates a script written from the old one.
+  // A new check result invalidates a script written from the old one, and
+  // so does switching between the check and manual mode: a script written
+  // for one source must never sit under the other source's heading.
   useEffect(() => {
     setGenerated(null);
     setCopied(null);
-  }, [lastCheck]);
+  }, [lastCheck, manualOpen]);
 
   function generate(input: ScriptInput) {
     setGenerated(buildShortsScript(input));
@@ -120,8 +122,8 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                   value={manualKind}
                   onChange={(e) => setManualKind(e.target.value as 'token' | 'link')}
                 >
-                  <option value="token">Token</option>
-                  <option value="link">Link</option>
+                  <option value="token">{s.contentKindToken}</option>
+                  <option value="link">{s.contentKindLink}</option>
                 </select>
               </div>
               <div style={{ flex: 1 }}>
@@ -131,9 +133,9 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                   value={manualVerdict}
                   onChange={(e) => setManualVerdict(e.target.value)}
                 >
-                  <option value="Safe">Safe</option>
-                  <option value="Caution">Caution</option>
-                  <option value="High Risk">High Risk</option>
+                  <option value="Safe">{s.verdictSafe}</option>
+                  <option value="Caution">{s.verdictCaution}</option>
+                  <option value="High Risk">{s.verdictHighRisk}</option>
                 </select>
               </div>
             </div>

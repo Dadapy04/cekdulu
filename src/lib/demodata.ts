@@ -61,7 +61,6 @@ export const DEMO_TOKEN: TokenScan = {
     { address: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T', sharePct: 7.6 },
     { address: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', sharePct: 5.2 },
     { address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', sharePct: 4.1 },
-    { address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', sharePct: 0 },
   ],
   mintAuthority: null,
   freezeAuthority: null,
@@ -74,11 +73,13 @@ export const DEMO_TOKEN: TokenScan = {
     'The top-10 holders own 45.0% of supply — distribution is fairly concentrated.',
     '24h volume is still low — the market is not trading much yet.',
   ],
-  dexUrl: 'https://dexscreener.com/solana/9AhKqLR67hwapvG8SA2JFXaB3zrcYaZVJgFTTteeZRBG',
+  dexUrl: 'https://dexscreener.com/solana/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
   scannedAt: '2026-12-04T00:00:00.000Z',
 };
 
-/** A wallet example: two scored holdings, the mean is 61, and that is Caution. */
+/** A wallet example: two scored holdings, both priced, so the overall score
+ *  is the value-weighted 79 (81 × $15.98 + 40 × $0.63 over $16.61), and that
+ *  is Caution. The BONK row is Safe at 81, the WIF row High Risk at 40. */
 export const DEMO_WALLET: WalletReport = {
   address: '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',
   holdings: [
@@ -92,7 +93,7 @@ export const DEMO_WALLET: WalletReport = {
       symbol: 'BONK',
       name: 'Bonk',
       score: 81,
-      verdict: 'Caution',
+      verdict: 'Safe',
       valueUsd: 15.98,
     },
     {
@@ -106,9 +107,9 @@ export const DEMO_WALLET: WalletReport = {
     },
   ],
   summary: {
-    verdict: verdictForScore(61),
-    score: 61,
-    counts: { safe: 0, caution: 1, risk: 1, unscored: 0 },
+    verdict: verdictForScore(79),
+    score: 79,
+    counts: { safe: 1, caution: 0, risk: 1, unscored: 0 },
     worst: {
       mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
       amount: 900,
@@ -118,7 +119,7 @@ export const DEMO_WALLET: WalletReport = {
       verdict: 'High Risk',
       valueUsd: 0.63,
     },
-    basis: 'mean',
+    basis: 'value',
     totalValueUsd: 16.61,
   },
   partial: false,
@@ -133,8 +134,10 @@ export const DEMO_WALLET: WalletReport = {
   notes: [],
 };
 
-/** A link example: the heuristic's own answer for that address. */
-export const DEMO_LINK: LinkCheck = checkLink('https://airdrop-solana-free.xyz/claim');
+/** A link example: the heuristic's own answer for that address. A different
+ *  example from the "Try: fake airdrop" button: same drainer pattern
+ *  (High Risk, 53), a different step — verify, not claim. */
+export const DEMO_LINK: LinkCheck = checkLink('https://claim-solana-airdrop.xyz/verify');
 
 /** One name to suggest while typing. */
 export interface Suggestion {

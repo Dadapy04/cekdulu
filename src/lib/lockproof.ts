@@ -74,7 +74,18 @@ export function lpLockState(input: LockInput): LockReport {
       note: null,
     };
   }
+  // A locker percentage is only ever reported, never trusted as proof on
+  // its own: without the LP mint there is no on-chain supply to check it
+  // against, so even a 100% locker figure stays unverified.
   if (lockedPct != null && lockedPct >= WHOLE_PCT) {
+    if (input.lpMint == null) {
+      return {
+        ...base,
+        status: 'unverified',
+        summary: `A locker reports ${lockedPct.toFixed(1)}% locked, but the LP mint could not be derived, so it is unverified.`,
+        note: 'The pool vault is not derived for this exchange yet, so the LP mint is unknown.',
+      };
+    }
     return {
       ...base,
       status: 'locked',
@@ -98,6 +109,17 @@ export function lpLockState(input: LockInput): LockReport {
   }
 
   const protectedPct = clamp((burnedPct ?? 0) + (lockedPct ?? 0));
+  // Burned plus locked can reach the whole supply even when neither part
+  // alone does: 100% protected has no rest left to withdraw, so it is
+  // fully protected, never "partial".
+  if (protectedPct >= WHOLE_PCT) {
+    return {
+      ...base,
+      status: 'locked',
+      summary: `${protectedPct.toFixed(1)}% of the LP is burned or locked — the pool cannot be drained.`,
+      note: null,
+    };
+  }
   if (protectedPct > 0) {
     return {
       ...base,

@@ -248,15 +248,36 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
 }
 
 /** "2 days old" / "3 years old", for the picker row. Null when unknown. */
-export function rowAgeLabel(pairCreatedAt: number | null | undefined, now = Date.now()): string | null {
+export type AgeKind = 'lessDay' | 'day' | 'days' | 'months' | 'year' | 'years';
+
+/** The English wording, kept as the default so callers that pass no
+ *  formatter — and the tests — keep the exact strings they had. */
+const defaultAgeLabel = (kind: AgeKind, n: number): string =>
+  kind === 'lessDay'
+    ? 'less than a day old'
+    : kind === 'day'
+      ? '1 day old'
+      : kind === 'days'
+        ? `${n} days old`
+        : kind === 'months'
+          ? `${n} months old`
+          : kind === 'year'
+            ? '1 year old'
+            : `${n} years old`;
+
+export function rowAgeLabel(
+  pairCreatedAt: number | null | undefined,
+  now = Date.now(),
+  format: (kind: AgeKind, n: number) => string = defaultAgeLabel,
+): string | null {
   if (pairCreatedAt == null || !Number.isFinite(pairCreatedAt)) return null;
   const days = Math.max(0, Math.floor((now - pairCreatedAt) / 86_400_000));
-  if (days < 1) return 'less than a day old';
-  if (days === 1) return '1 day old';
-  if (days < 60) return `${days} days old`;
+  if (days < 1) return format('lessDay', 0);
+  if (days === 1) return format('day', 1);
+  if (days < 60) return format('days', days);
   const years = Math.floor(days / 365);
-  if (years < 1) return `${Math.floor(days / 30)} months old`;
-  return years === 1 ? '1 year old' : `${years} years old`;
+  if (years < 1) return format('months', Math.floor(days / 30));
+  return format(years === 1 ? 'year' : 'years', years);
 }
 
 /** How well one row answers the query: 0 is the exact ticker, 3 is only a

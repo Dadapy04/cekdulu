@@ -135,7 +135,10 @@ export async function fetchLinkEvidence(url: string): Promise<LinkEvidence | nul
     const chain = Array.isArray(json.redirectChain)
       ? json.redirectChain.filter(
           (hop): hop is RedirectHop =>
-            hop != null && typeof hop.from === 'string' && typeof hop.to === 'string',
+            hop != null &&
+            typeof hop.from === 'string' &&
+            typeof hop.to === 'string' &&
+            typeof hop.status === 'number',
         )
       : [];
     return {

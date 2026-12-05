@@ -180,6 +180,22 @@ check(
   !officialConnect.drainRisk && officialConnect.verdict === 'Safe',
   `${officialConnect.verdict} ${officialConnect.riskScore}`,
 );
+check(
+  'a plain rewards page is not a drainer pattern',
+  !checkLink('https://example.com/rewards').drainRisk &&
+    checkLink('https://example.com/rewards').verdict === 'Safe',
+  'rewards',
+);
+check(
+  'a bare "secret" in the path is not a seed-phrase ask',
+  !checkLink('https://example.com/secret-santa').drainRisk,
+  'secret-santa',
+);
+check(
+  'a generic funnel word beside a wallet word still counts',
+  checkLink('https://example.com/sync-wallet').drainRisk,
+  'sync-wallet',
+);
 const freeHost = checkLink('https://my-project.vercel.app/about');
 check(
   'free hosting is a note, not a drain verdict',
@@ -981,6 +997,32 @@ check(
 );
 check('an unknown vault says why', (unknownLock.note ?? '').includes('not derived'), String(unknownLock.note));
 
+const lockerOnlyLock = lpLockState({
+  lpMint: null,
+  burnedPct: null,
+  lockedPct: 100,
+  largestHolderPct: null,
+  unlockAt: null,
+});
+check(
+  'a locker percentage alone is never called locked',
+  lockerOnlyLock.status === 'unverified' && /100/.test(lockerOnlyLock.summary),
+  lockerOnlyLock.summary,
+);
+
+const splitLock = lpLockState({
+  lpMint: 'LP',
+  burnedPct: 60,
+  lockedPct: 40,
+  largestHolderPct: 0,
+  unlockAt: null,
+});
+check(
+  'burned plus locked reaching the whole supply is fully protected',
+  splitLock.status === 'locked' && /cannot be drained/.test(splitLock.summary),
+  splitLock.summary,
+);
+
 check(
   'pctOf is exact on raw amounts',
   pctOf(100n, 100n) === 100 && pctOf(1n, 3n) === 33.33,
@@ -1389,6 +1431,56 @@ check(
   partialApproval.summary,
 );
 
+// Past 2^53 a float comparison lies: 9007199254740992 and 9007199254740993
+// round to the same double, so the old float check would call a smaller
+// approval whole-balance. The raw strings compare exactly with BigInt.
+const bigApproval = drainRisk([
+  {
+    mint: 'A',
+    amount: 9007199254740993,
+    amountRaw: '9007199254740993',
+    delegate: 'DRAINER',
+    delegatedAmount: null,
+    delegatedRaw: '9007199254740992',
+    closable: false,
+  },
+]);
+check(
+  'a huge approval is compared in base units, not floats',
+  bigApproval.level === 'medium' &&
+    !bigApproval.approvals[0].coversAll &&
+    !bigApproval.approvals[0].amountUnknown,
+  bigApproval.summary,
+);
+
+const bigWholeApproval = drainRisk([
+  {
+    mint: 'A',
+    amount: 9007199254740993,
+    amountRaw: '9007199254740993',
+    delegate: 'DRAINER',
+    delegatedAmount: null,
+    delegatedRaw: '9007199254740993',
+    closable: false,
+  },
+]);
+check(
+  'a huge approval equal to the balance still covers it',
+  bigWholeApproval.level === 'high' && bigWholeApproval.approvals[0].coversAll,
+  bigWholeApproval.summary,
+);
+
+// A delegate whose amount could not be read stays urgent — but the card
+// must say the amount is unknown, not claim it is the whole balance.
+check(
+  'an unreadable approval amount is unknown, still urgent',
+  wholeApproval.level === 'high' &&
+    wholeApproval.approvals[0].coversAll &&
+    wholeApproval.approvals[0].amountUnknown &&
+    /unreadable amount/i.test(wholeApproval.summary),
+  wholeApproval.summary,
+);
+
 const closableAccount = drainRisk([
   { mint: 'A', amount: 1, delegate: null, delegatedAmount: null, closable: true },
 ]);
@@ -1488,7 +1580,9 @@ const approvedEntry = {
 const approved = readApprovalEntry(approvedEntry);
 check(
   'a delegated balance is read with its amount',
-  approved?.delegate === 'Drainer222' && approved.delegatedAmount === 1.5,
+  approved?.delegate === 'Drainer222' &&
+    approved.delegatedAmount === 1.5 &&
+    approved.delegatedRaw === '1500000',
   JSON.stringify(approved),
 );
 check('an approval without a close authority is not closable', approved?.closable === false);
@@ -2162,6 +2256,24 @@ check(
     DEMO_WALLET.holdings.length,
   String(DEMO_WALLET.holdings.length),
 );
+const walletAgain = summariseWallet(DEMO_WALLET.rows);
+check(
+  'the demo wallet summary is what the model computes from its rows',
+  walletAgain.score === DEMO_WALLET.summary.score &&
+    walletAgain.verdict === DEMO_WALLET.summary.verdict &&
+    walletAgain.basis === DEMO_WALLET.summary.basis &&
+    walletAgain.totalValueUsd === DEMO_WALLET.summary.totalValueUsd &&
+    JSON.stringify(walletAgain.counts) === JSON.stringify(DEMO_WALLET.summary.counts) &&
+    walletAgain.worst?.mint === DEMO_WALLET.summary.worst?.mint,
+  JSON.stringify(DEMO_WALLET.summary),
+);
+check(
+  'every demo wallet row verdict is the band of its score',
+  DEMO_WALLET.rows.every(
+    (row) => row.score == null || row.verdict === verdictForScore(row.score),
+  ),
+  DEMO_WALLET.rows.map((row) => `${row.symbol}:${row.score}/${row.verdict}`).join(' '),
+);
 const demoLinkAgain = checkLink(DEMO_LINK.url);
 check(
   'the demo link is the heuristic answer for its own address',
@@ -2275,9 +2387,36 @@ const fnSamples: [string, unknown[]][] = [
   ['linkFetchLine', [200, 2]],
   ['quizScore', [3, 4]],
   ['quizProgress', [2, 4]],
-  ['exploreScore', [81]],
   ['contentWordCount', [88, true]],
   ['contentWordCount', [120, false]],
+  ['scoreAria', [81]],
+  ['ageLabel', ['days', 2]],
+  ['ageLabel', ['lessDay', 0]],
+  ['ageLabel', ['months', 3]],
+  ['tokenNameSearchHint', ['BONK']],
+  ['tokenSearchNone', ['BONK']],
+  ['tokenPickerTotals', ['$1.2M', '$400K']],
+  ['tokenDays', [1]],
+  ['tokenDays', [3]],
+  ['tokenScoreDropped', [90, 81]],
+  ['tokenT22YesFound', ['Transfer hook', 35]],
+  ['tokenVaultWarning', ['Raydium']],
+  ['sellTestBuy', ['$10']],
+  ['sellTestSell', ['100', 'BONK']],
+  ['holderAria', ['Top 1 5%']],
+  ['deepWallets', [1]],
+  ['deepWallets', [7]],
+  ['linkRiskAria', [53]],
+  ['walletProgressHolding', [1, 5, 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263']],
+  ['walletProgressHolding', [2, 5, null]],
+  ['walletScored', [3, 5]],
+  ['walletPriced', ['$1,234']],
+  ['walletRevokeUnverified', [1]],
+  ['walletRevokeUnverified', [3]],
+  ['walletMoreHoldings', [1]],
+  ['walletMoreHoldings', [4]],
+  ['walletWeakest', ['BONK', 42]],
+  ['walletDrainDelegate', ['BONK, PYUSD']],
 ];
 const fnFailures: string[] = [];
 for (const lang of LANGS) {
@@ -2561,6 +2700,37 @@ check(
     return sorted.map((r) => r.symbol).join(',') === 'CCC,AAA,BBB,DDD';
   })(),
   sortExploreNewest(exploreRowsFromPairs(FEED_PAIRS))
+    .map((r) => r.symbol)
+    .join(','),
+);
+
+check(
+  'a token the pairs call never answered keeps a row with no numbers',
+  (() => {
+    const rows = exploreRowsFromPairs(FEED_PAIRS, ['AAA111', 'ZZZ999']);
+    const zzz = rows.find((r) => r.address === 'ZZZ999');
+    return (
+      rows.length === 5 &&
+      zzz != null &&
+      zzz.priceUsd === null &&
+      zzz.pairAddress === '' &&
+      zzz.name === 'No pairs found yet'
+    );
+  })(),
+  JSON.stringify(exploreRowsFromPairs(FEED_PAIRS, ['AAA111', 'ZZZ999']).map((r) => r.symbol)),
+);
+
+check(
+  'an unanswered token sorts after the answered rows in feed order',
+  (() => {
+    const rows = exploreRowsFromPairs(FEED_PAIRS, ['ZZZ999', 'AAA111', 'BBB222']);
+    const ordered = orderFeedRows(rows, ['ZZZ999', 'AAA111', 'BBB222']);
+    return ordered.map((r) => r.symbol).join(',') === 'AAA,BBB,CCC,DDD,—';
+  })(),
+  orderFeedRows(
+    exploreRowsFromPairs(FEED_PAIRS, ['ZZZ999', 'AAA111', 'BBB222']),
+    ['ZZZ999', 'AAA111', 'BBB222'],
+  )
     .map((r) => r.symbol)
     .join(','),
 );

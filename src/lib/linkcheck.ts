@@ -61,7 +61,14 @@ const LURE_WORDS = [
 // words are the funnel, not proof on their own.
 const DRAIN_INTENT_WORDS = new Set([
   'connect', 'connectwallet', 'approve', 'approval', 'claim', 'verify',
-  'validate', 'sync', 'restore', 'unlock', 'eligibility', 'migrate',
+  'validate',
+]);
+
+// Generic funnel words: on their own they also describe ordinary pages
+// (a /rewards page, a /sync help article), so they only count when a
+// wallet word is in the same route — /sync-wallet, /restore-wallet.
+const DRAIN_WEAK_WORDS = new Set([
+  'sync', 'restore', 'unlock', 'eligibility', 'migrate',
   'migration', 'rewards', 'reward',
 ]);
 
@@ -206,8 +213,23 @@ export function checkLink(raw: string): LinkCheck {
   const route = `${u.pathname}${u.search}${u.hash}`.toLowerCase();
   const routeWords = route.split(/[^a-z]+/);
   const intentWord = [...DRAIN_INTENT_WORDS].find((word) => routeWords.includes(word)) ?? null;
+  // A generic funnel word only counts beside a wallet word: /rewards alone
+  // is an ordinary page, /sync-wallet is the drainer funnel.
+  const weakWord =
+    intentWord == null
+      ? ([...DRAIN_WEAK_WORDS].find(
+          (word) =>
+            routeWords.includes(word) &&
+            (routeWords.includes('wallet') ||
+              [...DRAIN_INTENT_WORDS].some((strong) => routeWords.includes(strong))),
+        ) ?? null)
+      : null;
+  const drainWord = intentWord ?? weakWord;
+  // 'secret' alone is too generic — /secret-santa is not a seed phrase.
+  // A real phrase ask still matches on 'seed', 'mnemonic', 'phrase' or
+  // 'privatekey' ('secret-phrase' matches on 'phrase').
   const wantsSeed = routeWords.some((word) =>
-    ['seed', 'mnemonic', 'phrase', 'privatekey', 'secret'].includes(word),
+    ['seed', 'mnemonic', 'phrase', 'privatekey'].includes(word),
   );
   let prefilledWallet = false;
   u.searchParams.forEach((value, key) => {
@@ -227,9 +249,9 @@ export function checkLink(raw: string): LinkCheck {
   if (official && prefilledWallet) {
     add('low', 'A wallet address is in the link', 'The official domain helps, but a link that arrives with an address in it is still worth reading before you connect anything.', 5);
   }
-  if (intentWord != null && !official) {
+  if (drainWord != null && !official) {
     drain = true;
-    add('medium', 'A step that wants your wallet', `The link goes to a "${intentWord}" step. Connect, claim, verify and approval steps are how a drainer gets permission — a real site never needs your wallet just to show you something.`, 18);
+    add('medium', 'A step that wants your wallet', `The link goes to a "${drainWord}" step. Connect, claim, verify and approval steps are how a drainer gets permission — a real site never needs your wallet just to show you something.`, 18);
   }
   const hostBare = host.replace(/^www\./, '');
   if (FREE_HOSTING.some((suffix) => hostBare === suffix || hostBare.endsWith(`.${suffix}`))) {

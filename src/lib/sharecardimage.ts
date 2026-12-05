@@ -96,7 +96,14 @@ export function renderShareCard(model: ShareCardModel): HTMLCanvasElement {
   // Title + the first reasons, word-wrapped.
   ctx.textAlign = 'left';
   ctx.fillStyle = '#e9eef7';
-  ctx.font = '800 44px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  // A 34-char title in wide capitals overflows the 1080px canvas at 44px:
+  // shrink the font until it fits inside the margins instead of clipping.
+  let titleSize = 44;
+  ctx.font = `800 ${titleSize}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+  while (titleSize > 20 && ctx.measureText(model.title).width > size - 144) {
+    titleSize -= 2;
+    ctx.font = `800 ${titleSize}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+  }
   ctx.fillText(model.title, 72, 830);
 
   ctx.fillStyle = '#94a3b8';

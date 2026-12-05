@@ -3,12 +3,14 @@ import { signalLabel, type BundleReport } from '../lib/bundle';
 import { statusLabel, type CreatorReport, type TokenStatus } from '../lib/creator';
 import { lockLabel, type LockReport } from '../lib/lockproof';
 import type { DeepCheck } from '../lib/deep';
+import { useLang } from '../lib/language';
 
 function short(address: string): string {
   return address.length > 10 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
 function BundleBody({ bundle }: { bundle: BundleReport }) {
+  const { s } = useLang();
   const biggest = bundle.biggest;
   return (
     <>
@@ -18,14 +20,17 @@ function BundleBody({ bundle }: { bundle: BundleReport }) {
       </p>
       {biggest != null && (
         <div className="holder-row">
-          <span>Largest group</span>
+          <span>{s.deepLargestGroup}</span>
           <span>
-            {biggest.size > 1 ? `${biggest.size} wallets` : '1 wallet'} ·{' '}
+            {biggest.size > 1 ? s.deepWallets(biggest.size) : s.deepOneWallet} ·{' '}
             {fmtPct(biggest.sharePct)}
           </span>
         </div>
       )}
-      {bundle.flag && biggest != null && (
+      {/* The flag needs a group of wallets, but one wallet holding most of
+          the supply is the same concentration: the badge shows from 70%
+          whatever the group size. */}
+      {biggest != null && (bundle.flag || biggest.sharePct >= 70) && (
         <span className={`badge ${biggest.sharePct >= 70 ? 'risk' : 'caution'}`}>
           One group controls {fmtPct(biggest.sharePct)} — {bundle.band}
         </span>
@@ -37,7 +42,7 @@ function BundleBody({ bundle }: { bundle: BundleReport }) {
               <span className="mono">
                 {group.size === 1
                   ? short(group.owners[0] ?? group.holders[0])
-                  : `${group.size} wallets`}
+                  : s.deepWallets(group.size)}
               </span>
               <span>{fmtPct(group.sharePct)}</span>
             </div>
@@ -76,10 +81,14 @@ function BundleBody({ bundle }: { bundle: BundleReport }) {
 function creatorTone(status: TokenStatus): string {
   if (status === 'alive') return 'safe';
   if (status === 'rugged') return 'risk';
+  // A dead creator is not "unknown": the grey neutral badge is reserved
+  // for no data at all.
+  if (status === 'dead') return 'caution';
   return 'neutral';
 }
 
 function CreatorBody({ creator }: { creator: CreatorReport }) {
+  const { s } = useLang();
   if (creator.creator == null) {
     return <p className="fetch-note">{creator.note ?? 'The creator could not be identified.'}</p>;
   }
@@ -87,7 +96,7 @@ function CreatorBody({ creator }: { creator: CreatorReport }) {
     <>
       <div className="holder-row">
         <span className="mono">{short(creator.creator)}</span>
-        <span>{creator.source === 'mint-authority' ? 'mint authority' : 'first minter'}</span>
+        <span>{creator.source === 'mint-authority' ? s.deepMintAuthority : s.deepFirstMinter}</span>
       </div>
       {creator.tokens.length === 0 ? (
         <p className="fetch-note">
@@ -124,33 +133,28 @@ function lockTone(status: LockReport['status']): string {
 }
 
 function LockSection({ lock }: { lock: LockReport }) {
+  const { s } = useLang();
   return (
     <>
       <h3>
-        Liquidity lock{' '}
+        {s.deepLiquidityLock}{' '}
         <span className={`badge ${lockTone(lock.status)}`}>{lockLabel(lock.status)}</span>
       </h3>
       <p className="hint" style={{ marginBottom: 6 }}>
         {lock.summary}
       </p>
       <div className="holder-row">
-        <span>LP burned</span>
+        <span>{s.deepLpBurned}</span>
         <span>{fmtPct(lock.burnedPct)}</span>
       </div>
       <div className="holder-row">
-        <span>LP locked (locker)</span>
+        <span>{s.deepLpLocked}</span>
         <span>{fmtPct(lock.lockedPct)}</span>
       </div>
       {lock.largestHolderPct != null && (
         <div className="holder-row">
-          <span>Largest LP holder</span>
+          <span>{s.deepLargestLpHolder}</span>
           <span>{fmtPct(lock.largestHolderPct)}</span>
-        </div>
-      )}
-      {lock.unlockAt != null && (
-        <div className="holder-row">
-          <span>Unlocks</span>
-          <span>{lock.unlockAt}</span>
         </div>
       )}
       {lock.note != null && <p className="fetch-note">{lock.note}</p>}
@@ -169,10 +173,11 @@ export default function DeepChecks({
   /** Run the deeper pass again, when something in it could not be read. */
   onRetry?: () => void;
 }) {
+  const { s } = useLang();
   if (busy) {
     return (
       <p className="loading" role="status">
-        Running the deeper checks… (holder groups, creator, LP lock)
+        {s.deepLoading}
       </p>
     );
   }
@@ -184,7 +189,7 @@ export default function DeepChecks({
     deep.bundle == null || deep.creator == null || deep.lock == null || deep.notes.length > 0;
   return (
     <>
-      <h3>Holder groups</h3>
+      <h3>{s.deepHolderGroups}</h3>
       {deep.bundle == null ? (
         <p className="fetch-note">
           Holder data could not be read in this check, so the holders could not be grouped.
@@ -193,7 +198,7 @@ export default function DeepChecks({
         <BundleBody bundle={deep.bundle} />
       )}
 
-      <h3>Creator</h3>
+      <h3>{s.deepCreator}</h3>
       {deep.creator == null ? (
         <p className="fetch-note">The creator&apos;s history could not be read in this check.</p>
       ) : (
@@ -202,7 +207,7 @@ export default function DeepChecks({
 
       {deep.lock == null ? (
         <>
-          <h3>Liquidity lock</h3>
+          <h3>{s.deepLiquidityLock}</h3>
           <p className="fetch-note">The lock could not be checked in this check.</p>
         </>
       ) : (
@@ -216,7 +221,7 @@ export default function DeepChecks({
       ))}
       {onRetry != null && incomplete && (
         <button className="btn secondary" onClick={onRetry}>
-          Retry the deeper checks
+          {s.deepRetry}
         </button>
       )}
     </>

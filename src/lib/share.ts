@@ -24,7 +24,9 @@ export function buildShareUrl(base: string, kind: ShareKind, value: string): str
 }
 
 /** Read the share target from a location.search string, or null when the
- *  page was opened normally (or with an empty / oversized / unknown param). */
+ *  page was opened normally (or with an empty / oversized / unknown param).
+ *  When both ?token= and ?link= are present and non-empty, ?token= wins:
+ *  the loop checks token first and returns on the first hit. */
 export function parseShareParams(search: string): ShareTarget | null {
   const params = new URLSearchParams(search);
   for (const kind of ['token', 'link'] as const) {

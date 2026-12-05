@@ -81,6 +81,11 @@ async function bundleHolders(scan: TokenScan): Promise<BundleReport | null> {
   });
 
   const report = clusterHolders(facts, scan.mintAuthority);
+  // Origins are only attempted for the first ORIGIN_LIMIT holders, so the
+  // unattempted ones are not "unreachable": count only what was tried.
+  report.missing.origin = facts
+    .slice(0, ORIGIN_LIMIT)
+    .filter((fact) => fact.funder == null).length;
   report.notes = buildBundleNotes(facts, report);
   return report;
 }
@@ -94,8 +99,9 @@ function buildBundleNotes(facts: HolderFact[], report: BundleReport): string[] {
     );
   }
   if (report.missing.origin > 0) {
+    const attempted = Math.min(ORIGIN_LIMIT, total);
     notes.push(
-      `The first transaction of ${report.missing.origin} of ${total} wallets could not be reached (no history, or too long to page through), so those groups rest on balances only.`,
+      `The first transaction of ${report.missing.origin} of ${attempted} wallets checked could not be reached (no history, or too long to page through), so those groups rest on balances only.`,
     );
   }
   return notes;

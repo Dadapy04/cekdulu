@@ -530,7 +530,8 @@ async function fetchRugCheckLive(mint: string): Promise<RugCheckInfo | null> {
 const TEST_BUY_USD = 1;
 const TEST_BUY_RAW = BigInt(TEST_BUY_USD) * 10n ** BigInt(USDC_DECIMALS);
 /** Tokens to try selling when the buy direction gave no quote at all. */
-const FALLBACK_SELL_TOKENS = 100;
+/** Tokens the sell side is quoted for when the buy quote came back empty. */
+export const FALLBACK_SELL_TOKENS = 100;
 
 /** One read-only Jupiter quote. Null means "no usable quote", and the caller
  *  must treat that as unknown — never as "cannot sell". */
@@ -745,11 +746,19 @@ export interface WalletToken {
   mint: string;
   /** Whole tokens, from the account's own decimals. */
   amount: number;
+  /** The balance in base units, exactly as the RPC or Jupiter answered it —
+   *  null when the answer carried no usable raw amount. It is what the
+   *  approval comparison uses, so a balance past 2^53 still compares
+   *  exactly instead of through a rounded float. */
+  amountRaw: string | null;
   /** An address this account has been approved for (an SPL delegate). */
   delegate: string | null;
   /** How much the delegate may move, in whole tokens; null with a delegate
    *  means it was approved for everything. */
   delegatedAmount: number | null;
+  /** The delegated amount in base units, exactly as the RPC answered it —
+   *  null when no approval was read, or the amount was unparseable. */
+  delegatedRaw: string | null;
   /** True when another address can close the account and take its rent. */
   closable: boolean;
   /** The token accounts behind this token, for the approval reads. */
@@ -773,17 +782,6 @@ export interface WalletTokensRead {
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
-/** A wallet's holdings, plus what could not be read. */
-export interface WalletTokensRead {
-  tokens: WalletToken[];
-  /** How old the holdings list is when the live read failed, else null. */
-  staleAgeMs: number | null;
-  /** One short line per route that refused the wallet read, for "Why?". */
-  failures: string[];
-  /** True when nothing answered and nothing was remembered. */
-  failed: boolean;
-}
-
 /** A holdings list this old still beats "cannot check" — as long as the card
  *  says how old it is, so a balance that moved since is visible. */
 const STALE_TTL_MS = 10 * 60_000;
@@ -795,9 +793,16 @@ function mergeToken(map: Map<string, WalletToken>, token: WalletToken): void {
     return;
   }
   existing.amount += token.amount;
+  // The merged raw balance is the exact sum, so the approval comparison
+  // stays exact even when two accounts hold the same mint.
+  existing.amountRaw =
+    existing.amountRaw != null && token.amountRaw != null
+      ? (BigInt(existing.amountRaw) + BigInt(token.amountRaw)).toString()
+      : null;
   if (existing.delegate == null && token.delegate != null) {
     existing.delegate = token.delegate;
     existing.delegatedAmount = token.delegatedAmount;
+    existing.delegatedRaw = token.delegatedRaw;
   }
   existing.closable = existing.closable || token.closable;
   for (const account of token.accounts) {
@@ -846,7 +851,19 @@ function parseWalletAccount(entry: unknown): WalletToken | null {
   const accountOwner = typeof info?.owner === 'string' ? info.owner : null;
   const closable = closeAuthority != null && closeAuthority !== accountOwner;
   const accounts = typeof accountAddress === 'string' ? [accountAddress] : [];
-  return { mint, amount, delegate, delegatedAmount, closable, accounts };
+  return {
+    mint,
+    amount,
+    amountRaw: raw,
+    delegate,
+    delegatedAmount,
+    delegatedRaw:
+      delegate != null && typeof delegatedRaw === 'string' && /^[0-9]+$/.test(delegatedRaw)
+        ? delegatedRaw
+        : null,
+    closable,
+    accounts,
+  };
 }
 
 function parseWalletAccounts(entries: unknown[]): WalletToken[] {
@@ -916,8 +933,11 @@ function parseJupiterHolding(mint: string, entry: JupiterHoldingEntry): WalletTo
   return {
     mint,
     amount,
+    amountRaw:
+      typeof raw === 'string' && /^[0-9]+$/.test(raw) ? raw : null,
     delegate: null,
     delegatedAmount: null,
+    delegatedRaw: null,
     closable: false,
     accounts: account != null ? [account] : [],
   };
@@ -1035,6 +1055,7 @@ async function approvalIndex(
       const approval: ApprovalRead = {
         delegate: token.delegate,
         delegatedAmount: token.delegatedAmount,
+        delegatedRaw: token.delegatedRaw,
         closable: token.closable,
       };
       for (const account of token.accounts) index.set(account, approval);
@@ -1056,11 +1077,19 @@ async function readApprovals(
   opts: ReadOptions,
 ): Promise<{ read: number; unverified: number }> {
   const readTokens = new Set<WalletToken>();
-  const apply = (token: WalletToken, approval: ApprovalRead): void => {
+  /** Accounts whose approval was actually read — per account, not per
+   *  token: a mint can have two accounts and only one of them answered. */
+  const answeredAccounts = new Set<string>();
+  const apply = (token: WalletToken, approval: ApprovalRead, account: string): void => {
     readTokens.add(token);
-    if (approval.delegate != null) {
+    answeredAccounts.add(account);
+    // First non-null delegate wins: an approval on any account of the mint
+    // is the mint's approval, and a later account must not overwrite it
+    // with a different delegate — or hide it behind a clean account.
+    if (approval.delegate != null && token.delegate == null) {
       token.delegate = approval.delegate;
       token.delegatedAmount = approval.delegatedAmount;
+      token.delegatedRaw = approval.delegatedRaw;
     }
     token.closable = token.closable || approval.closable;
   };
@@ -1068,12 +1097,12 @@ async function readApprovals(
   const wholeWallet = await approvalIndex(owner, opts);
   if (wholeWallet != null) {
     for (const token of tokens) {
+      // Every account is consulted: stopping at the first entry would miss
+      // an approval on a second account of the same mint when the first
+      // account is clean.
       for (const account of token.accounts) {
         const approval = wholeWallet.get(account);
-        if (approval != null) {
-          apply(token, approval);
-          break;
-        }
+        if (approval != null) apply(token, approval, account);
       }
     }
   }
@@ -1081,8 +1110,8 @@ async function readApprovals(
   const missing = (): { token: WalletToken; account: string }[] => {
     const out: { token: WalletToken; account: string }[] = [];
     for (const token of tokens) {
-      if (readTokens.has(token)) continue;
       for (const account of token.accounts) {
+        if (answeredAccounts.has(account)) continue;
         if (out.length >= APPROVAL_TOTAL) return out;
         out.push({ token, account });
       }
@@ -1101,7 +1130,7 @@ async function readApprovals(
     if (answers == null) break;
     slice.forEach((item, index) => {
       const approval = answers[index];
-      if (approval != null) apply(item.token, approval);
+      if (approval != null) apply(item.token, approval, item.account);
     });
   }
 
@@ -1118,7 +1147,7 @@ async function readApprovals(
       const item = queue[next];
       next += 1;
       const approval = await readApproval(item.account, opts);
-      if (approval != null) apply(item.token, approval);
+      if (approval != null) apply(item.token, approval, item.account);
     }
   };
   await Promise.all(

@@ -147,9 +147,15 @@ function padTo(segments: string[], fillers: string[], min: number, max: number):
 
 /** Build a hook-first, loop-ending Shorts script in the 80–95 word band. */
 export function buildShortsScript(input: ScriptInput): ShortsScript {
-  const hook = hookFor(input);
-  const body = bodyFor(input);
-  const loop = loopFor(input);
+  // A very long token name repeats in the hook and the loop, which are
+  // never trimmed: clamp the display title so the protected core alone
+  // can never push the script past the band with no in-app fix.
+  const title =
+    input.title.length > 48 ? `${input.title.slice(0, 45).trimEnd()}…` : input.title;
+  const titled: ScriptInput = { ...input, title };
+  const hook = hookFor(titled);
+  const body = bodyFor(titled);
+  const loop = loopFor(titled);
   const fillers = [...(input.kind === 'token' ? FILLERS_TOKEN : FILLERS_LINK), GENERIC_CLOSER];
 
   // hook + result sentence are protected, then the optional sentences,

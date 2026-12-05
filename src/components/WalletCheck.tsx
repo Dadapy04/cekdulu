@@ -6,6 +6,8 @@ import { DEMO_WALLET } from '../lib/demodata';
 import { fmtUsd } from '../lib/format';
 import { fmtTokens } from '../lib/sellquote';
 import { copyText } from '../lib/clipboard';
+import { useLang } from '../lib/language';
+import type { Dict } from '../lib/i18n';
 import ScoreRing from './ScoreRing';
 
 const TONES: Record<string, string> = {
@@ -28,19 +30,19 @@ const HOLDING_ROWS = 20;
 /** The pill for the drain risk: an approval that was really found, an account
  *  another address can close, or an unverified read — never "approval active"
  *  when none was found. Null when the check found nothing to say. */
-function drainBadge(drain: WalletReport['drain']): { label: string; tone: string } | null {
+function drainBadge(drain: WalletReport['drain'], s: Dict): { label: string; tone: string } | null {
   if (drain.approvals.length > 0) {
     return {
-      label: drain.level === 'high' ? 'An approval can empty it' : 'Approval active',
+      label: drain.level === 'high' ? s.walletBadgeEmpty : s.walletBadgeApproval,
       tone: drain.level === 'high' ? 'risk' : 'caution',
     };
   }
   // A closable account is a drain risk on its own, with no approval at all:
   // without this pill the card said "high" in the text but showed no badge.
   if (drain.closable > 0) {
-    return { label: 'Another address can close an account', tone: 'risk' };
+    return { label: s.walletBadgeClosable, tone: 'risk' };
   }
-  if (drain.unverified > 0) return { label: 'Approvals unverified', tone: 'caution' };
+  if (drain.unverified > 0) return { label: s.walletBadgeUnverified, tone: 'caution' };
   return null;
 }
 
@@ -53,6 +55,7 @@ function tickerOf(symbol: string | null | undefined): string | null {
 /** Check a whole wallet: every token it holds, the largest ones scored with
  *  the same token check, and one verdict for the wallet. */
 export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: string) => void }) {
+  const { s } = useLang();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +141,7 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
       setError(
         err instanceof Error && err.message !== ''
           ? err.message
-          : 'The wallet could not be read. Check the address and try again.',
+          : s.walletReadError,
       );
     } finally {
       if (runId.current === id) {
@@ -177,18 +180,22 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
    *  the per-token rows behind that verdict. */
   async function copySummary() {
     if (report == null) return;
-    const s = report.summary;
+    const summary = report.summary;
     const scored = report.rows.filter((row) => row.score != null).length;
     const lines = [
       `CheckFirst — wallet ${report.address}`,
-      s.score != null && s.verdict != null
-        ? `Wallet score ${s.score}/100 · ${s.verdict}`
+      summary.score != null && summary.verdict != null
+        ? `Wallet score ${summary.score}/100 · ${summary.verdict}`
         : 'No holding could be scored',
-      `${scored} of ${report.holdings.length} tokens scored · Safe ${s.counts.safe} · Caution ${s.counts.caution} · High risk ${s.counts.risk}`,
+      s.walletScored(scored, report.holdings.length) +
+        ` · Safe ${summary.counts.safe} · Caution ${summary.counts.caution} · High risk ${summary.counts.risk}`,
       ...(report.drain.level !== 'none' ? [`Drain risk: ${report.drain.summary}`] : []),
-      ...(s.worst != null
+      ...(summary.worst != null && summary.worst.score != null
         ? [
-            `Weakest holding: ${tickerOf(s.worst.symbol) ?? short(s.worst.mint)} at ${s.worst.score}/100`,
+            s.walletWeakest(
+              tickerOf(summary.worst.symbol) ?? short(summary.worst.mint),
+              summary.worst.score,
+            ),
           ]
         : []),
       ...report.notes.map((note) => `Note: ${note}`),
@@ -201,24 +208,24 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
   }
 
   const checkingMint = progress != null ? progress.mint : null;
-  const drainPill = report != null ? drainBadge(report.drain) : null;
+  const drainPill = report != null ? drainBadge(report.drain, s) : null;
   const progressLabel =
     progress != null && progress.total > 0
-      ? `Checking the largest holding ${Math.min(progress.done + 1, progress.total)} of ${
-          progress.total
-        }${checkingMint != null ? ` · ${short(checkingMint)}` : ''}`
-      : 'Reading the wallet';
+      ? s.walletProgressHolding(
+          Math.min(progress.done + 1, progress.total),
+          progress.total,
+          checkingMint != null ? short(checkingMint) : null,
+        )
+      : s.walletProgressReading;
 
   return (
     <>
       <div className="card">
-        <h2>Check a Wallet</h2>
+        <h2>{s.walletTitle}</h2>
         <p className="hint">
-          Paste a Solana wallet address. Every token it holds is listed, the largest five
-          are scored with the same token check, approvals that could drain it are
-          flagged, and the wallet gets one overall verdict.
+          {s.walletHint}
         </p>
-        <label htmlFor="wallet-input">Wallet address</label>
+        <label htmlFor="wallet-input">{s.walletInputLabel}</label>
         <input
           id="wallet-input"
           type="text"
@@ -228,18 +235,18 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
             if (emptyHint) setEmptyHint(false);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Example: 5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9"
+          placeholder={s.walletPlaceholder}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
         />
         <button className="btn" disabled={busy} aria-busy={busy} onClick={() => void run(input)}>
-          {busy ? 'Checking…' : 'Check Wallet'}
+          {busy ? s.walletChecking : s.walletCheckButton}
         </button>
         <button className="btn secondary" disabled={busy} onClick={showDemo}>
-          Demo: an example wallet
+          {s.walletDemoButton}
         </button>
-        {emptyHint && <p className="warn-hint">Paste a wallet address first.</p>}
+        {emptyHint && <p className="warn-hint">{s.walletEmptyHint}</p>}
         {hint != null && hint.kind !== 'empty' && hint.kind !== 'no-address' && (
           <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
             {hint.hint}
@@ -265,11 +272,10 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               {progressLabel} · {elapsed}s
             </p>
             <p className="hint" style={{ margin: '6px 0 0' }}>
-              The largest five tokens are checked one at a time. The first check of a
-              wallet usually takes 10–40 seconds; a repeat within two minutes is faster.
+              {s.walletCheckingNote}
             </p>
             <button className="btn secondary" onClick={stop}>
-              Stop checking
+              {s.walletStop}
             </button>
           </>
         )}
@@ -290,13 +296,15 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               <div className="name">{short(report.address)}</div>
               <div className="sub">
                 <span>
-                  {report.rows.filter((row) => row.score != null).length} of{' '}
-                  {report.holdings.length} tokens scored
+                  {s.walletScored(
+                    report.rows.filter((row) => row.score != null).length,
+                    report.holdings.length,
+                  )}
                 </span>
                 {report.summary.totalValueUsd != null && (
                   <span>
-                    ≈ {fmtUsd(report.summary.totalValueUsd)} priced
-                    {report.summary.basis !== 'value' ? ' on some holdings' : ''}
+                    {s.walletPriced(fmtUsd(report.summary.totalValueUsd))}
+                    {report.summary.basis !== 'value' ? s.walletPricedPartial : ''}
                   </span>
                 )}
               </div>
@@ -305,52 +313,48 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   {report.summary.verdict} · {report.summary.score}/100
                 </span>
               ) : (
-                <span className="badge neutral">No token could be scored</span>
+                <span className="badge neutral">{s.walletNoScore}</span>
               )}
               {report.partial && (
                 <span className="badge neutral">
-                  Partial check — only the tokens read are scored
+                  {s.walletPartial}
                 </span>
               )}
               {demo && (
                 <span className="badge neutral">Demo data — not a live read</span>
-              )}
-              {drainPill != null && (
-                <span className={`badge ${drainPill.tone}`}>{drainPill.label}</span>
               )}
             </div>
           </div>
 
           {report.summary.totalValueUsd != null && report.summary.basis !== 'value' && (
             <p className="fetch-note">
-              That total covers only the holdings with a known price — the verdict
-              itself is the plain average of the scored tokens instead.
+              {s.walletTotalNote}
             </p>
           )}
 
           <div className="stat-grid">
             <div className="stat">
-              <div className="k">Safe</div>
+              <div className="k">{s.verdictSafe}</div>
               <div className="v">{report.summary.counts.safe}</div>
             </div>
             <div className="stat">
-              <div className="k">Caution</div>
+              <div className="k">{s.verdictCaution}</div>
               <div className="v">{report.summary.counts.caution}</div>
             </div>
             <div className="stat">
-              <div className="k">High risk</div>
+              <div className="k">{s.walletHighRisk}</div>
               <div className="v">{report.summary.counts.risk}</div>
             </div>
             <div className="stat">
-              <div className="k">Not scored</div>
+              <div className="k">{s.walletNotScored}</div>
               <div className="v">{report.summary.counts.unscored}</div>
             </div>
           </div>
 
-          <h3>Can someone else move these tokens?</h3>
+          <h3>{s.walletDrainTitle}</h3>
           {report.drain.level === 'none' ? (
             <p className="hint" style={{ marginBottom: 8 }}>
-              {report.drain.summary} A drainer needs a signature from you first.
+              {report.drain.summary}{s.walletDrainNoneSuffix}
             </p>
           ) : (
             <>
@@ -368,36 +372,46 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                     <span className="mono">→ {short(approval.delegate)}</span>
                   </span>
                   <span>
-                    {approval.coversAll
-                      ? 'whole balance'
-                      : fmtTokens(approval.delegatedAmount)}
+                    {approval.amountUnknown
+                      ? s.walletUnknownAmount
+                      : approval.coversAll
+                        ? s.walletWholeBalance
+                        : fmtTokens(approval.delegatedAmount)}
                   </span>
                 </div>
               ))}
               {report.drain.approvals.length > 0 ? (
                 <p className="warn-hint">
-                  An approval is how a drainer moves funds without asking you again. Open your
-                  wallet app&apos;s connected-apps or approvals list and revoke anything you do
-                  not recognise — then move what is left to a new wallet.
+                  {s.walletRevokeApproval}
                 </p>
               ) : report.drain.unverified > 0 ? (
                 <p className="warn-hint">
-                  Approvals could not be read on {report.drain.unverified} token account
-                  {report.drain.unverified === 1 ? '' : 's'}, so this is unverified, not safe.
-                  Open your wallet app&apos;s connected-apps or approvals list and check it
-                  yourself.
+                  {s.walletRevokeUnverified(report.drain.unverified)}
                 </p>
               ) : (
                 <p className="warn-hint">
-                  No approval was found on the token accounts that were read, so the only risk
-                  here is the closable account above — open your wallet app and check it
-                  yourself.
+                  {s.walletRevokeClosable}
                 </p>
               )}
             </>
           )}
 
-          <h3>Tokens held</h3>
+          {/* A Token-2022 Permanent Delegate is a drain vector no approval
+              shows: the mint can move or burn the balance without any
+              signature from you. It is named here even when no approval
+              was found, so a clean approvals read never hides it. */}
+          {report.rows.some((row) => row.token2022?.found.includes('Permanent Delegate')) && (
+            <p className="warn-hint">
+              {s.walletDrainDelegate(
+                report.rows
+                  .filter((row) => row.token2022?.found.includes('Permanent Delegate'))
+                  .map((row) => tickerOf(row.symbol) ?? short(row.mint))
+                  .join(', '),
+              )}
+            </p>
+          )}
+
+          <h3>{s.walletTokensHeld}</h3>
           {report.holdings.slice(0, HOLDING_ROWS).map((holding) => {
             const row = report.rows.find((candidate) => candidate.mint === holding.mint);
             return (
@@ -406,7 +420,11 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                 className="holder-btn"
                 key={holding.mint}
                 onClick={() => onOpenToken(holding.mint)}
-                title={`Check ${holding.mint}`}
+                title={`Check ${holding.mint}${
+                  row?.token2022?.found.includes('Permanent Delegate')
+                    ? ' · Token-2022 Permanent Delegate — a third party can move this balance'
+                    : ''
+                }`}
               >
                 <span>
                   {tickerOf(row?.symbol) != null ? (
@@ -418,12 +436,20 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
                   ) : (
                     <span className="mono">{short(holding.mint)}</span>
                   )}
+                  {row?.token2022?.found.includes('Permanent Delegate') && (
+                    <>
+                      <br />
+                      <span style={{ color: 'var(--amber)', fontSize: 12 }}>
+                        {s.walletDelegateRow}
+                      </span>
+                    </>
+                  )}
                 </span>
                 <span style={{ textAlign: 'right' }}>
                   {fmtTokens(holding.amount)}
                   <br />
                   <span className={`badge ${tone(row?.verdict ?? null)}`}>
-                    {row?.score != null ? `${row.score}/100` : 'not checked'}
+                    {row?.score != null ? `${row.score}/100` : s.walletNotChecked}
                   </span>
                 </span>
               </button>
@@ -431,29 +457,26 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
           })}
           {report.holdings.length > HOLDING_ROWS && (
             <p className="fetch-note">
-              {report.holdings.length - HOLDING_ROWS} smaller holding
-              {report.holdings.length - HOLDING_ROWS === 1 ? ' is' : 's are'} not listed —
-              every token above is listed by what it is worth, so these are the smallest
-              ones.
+              {s.walletMoreHoldings(report.holdings.length - HOLDING_ROWS)}
             </p>
           )}
           <p className="hint" style={{ marginTop: 8 }}>
-            Tap a holding to run the full token check on it.{' '}
+            {s.walletTapHolding}{' '}
             {report.partial
-              ? 'This verdict covers only the tokens read so far: a stopped check is not the whole wallet.'
+              ? s.walletPartialNote
               : report.summary.basis === 'value'
-                ? 'The overall verdict is weighted by what each holding is worth.'
-                : 'The overall verdict is the plain average of the scored tokens, because prices were not available.'}
+                ? s.walletBasisValue
+                : s.walletBasisMean}
           </p>
           <p className="fetch-note">
-            Each row uses the same score model as Check Token. To keep this quick, a row is
-            scored without the sell test and RugCheck — open the token for those.
+            {s.walletScoreNote}
           </p>
-          {report.summary.worst != null && (
+          {report.summary.worst != null && report.summary.worst.score != null && (
             <p className="warn-hint">
-              Weakest holding:{' '}
-              {tickerOf(report.summary.worst.symbol) ?? short(report.summary.worst.mint)}{' '}
-              at {report.summary.worst.score}/100.
+              {s.walletWeakest(
+                tickerOf(report.summary.worst.symbol) ?? short(report.summary.worst.mint),
+                report.summary.worst.score,
+              )}
             </p>
           )}
           {report.notes.map((note) => (
@@ -467,10 +490,10 @@ export default function WalletCheck({ onOpenToken }: { onOpenToken: (mint: strin
               disabled={busy}
               onClick={() => void run(report.address, true)}
             >
-              Check live again
+              {s.walletCheckAgain}
             </button>
             <button className="btn secondary" onClick={() => void copySummary()}>
-              {copied ? 'Copied' : 'Copy summary'}
+              {copied ? s.commonCopied : s.walletCopySummary}
             </button>
           </div>
         </div>

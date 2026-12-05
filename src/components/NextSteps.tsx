@@ -1,6 +1,7 @@
 import { nextSteps } from '../lib/nextsteps';
 import type { DeepCheck } from '../lib/deep';
 import type { TokenScan } from '../lib/scan';
+import { useLang } from '../lib/language';
 
 /** The result, turned into what a reader should actually check next. */
 export default function NextSteps({
@@ -12,10 +13,11 @@ export default function NextSteps({
   deep: DeepCheck | null;
   busy: boolean;
 }) {
+  const { s } = useLang();
   const steps = nextSteps(scan, deep, busy);
   return (
     <>
-      <h3>What to check next</h3>
+      <h3>{s.nextStepsTitle}</h3>
       <ol className="next-steps">
         {steps.map((step) => (
           <li className={`next-step ${step.level}`} key={step.action}>
@@ -25,8 +27,8 @@ export default function NextSteps({
         ))}
       </ol>
       <p className="hint" style={{ marginBottom: 0 }}>
-        Checks to make, not advice to take.
-        {busy ? ' The deeper checks are still running, so this list may grow.' : ''}
+        {s.nextStepsHint}
+        {busy ? s.nextStepsHintBusy : ''}
       </p>
     </>
   );

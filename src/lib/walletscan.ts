@@ -25,6 +25,8 @@ export interface ScoredHolding extends Holding {
   verdict: WalletVerdict | null;
   /** amount × price, when a price was available. */
   valueUsd: number | null;
+  /** Token-2022 extensions the light scan found; null when it did not run. */
+  token2022?: { is2022: boolean; penalty: number; found: string[] } | null;
 }
 
 export interface WalletSummary {
@@ -113,8 +115,14 @@ export function summariseWallet(rows: ScoredHolding[]): WalletSummary {
 export interface HeldToken {
   mint: string;
   amount: number;
+  /** The balance in base units, exactly as answered — null when the route
+   *  carried no usable raw amount. */
+  amountRaw?: string | null;
   delegate: string | null;
   delegatedAmount: number | null;
+  /** The delegated amount in base units, exactly as answered — null when
+   *  no approval was read, or the amount was unparseable. */
+  delegatedRaw?: string | null;
   closable: boolean;
 }
 
@@ -125,6 +133,10 @@ export interface DrainApproval {
   delegatedAmount: number | null;
   /** True when the approval covers the whole balance. */
   coversAll: boolean;
+  /** True when the delegated amount could not be read at all: the approval
+   *  is still treated as covering the whole balance (fail-safe), but the
+   *  card says "unknown amount" instead of claiming it is the whole balance. */
+  amountUnknown: boolean;
 }
 
 export interface DrainReport {
@@ -148,13 +160,37 @@ export interface DrainReport {
 export function drainRisk(tokens: HeldToken[], unverified = 0): DrainReport {
   const approvals: DrainApproval[] = tokens
     .filter((token) => token.delegate != null)
-    .map((token) => ({
-      mint: token.mint,
-      delegate: token.delegate ?? '',
-      delegatedAmount: token.delegatedAmount,
-      coversAll:
-        token.delegatedAmount == null || (token.amount > 0 && token.delegatedAmount >= token.amount),
-    }));
+    .map((token) => {
+      // The exact comparison, when both raw strings survived: base units
+      // compare with BigInt, so a balance past 2^53 cannot round into
+      // "covers the whole balance" by accident. Without raw strings the
+      // old float comparison stands; with no amount at all the approval
+      // is still treated as whole-balance — and flagged as unknown.
+      const raw = token.delegatedRaw ?? null;
+      const balRaw = token.amountRaw ?? null;
+      let coversAll: boolean;
+      let amountUnknown = false;
+      if (
+        raw != null &&
+        balRaw != null &&
+        /^[0-9]+$/.test(raw) &&
+        /^[0-9]+$/.test(balRaw)
+      ) {
+        coversAll = BigInt(raw) >= BigInt(balRaw);
+      } else if (token.delegatedAmount != null) {
+        coversAll = token.amount > 0 && token.delegatedAmount >= token.amount;
+      } else {
+        coversAll = true;
+        amountUnknown = true;
+      }
+      return {
+        mint: token.mint,
+        delegate: token.delegate ?? '',
+        delegatedAmount: token.delegatedAmount,
+        coversAll,
+        amountUnknown,
+      };
+    });
   const closable = tokens.filter((token) => token.closable).length;
   const unread =
     unverified > 0
@@ -176,12 +212,16 @@ export function drainRisk(tokens: HeldToken[], unverified = 0): DrainReport {
   }
 
   const whole = approvals.filter((approval) => approval.coversAll).length;
+  const unknown = approvals.filter((approval) => approval.amountUnknown).length;
   const sentences: string[] = [];
   if (approvals.length > 0) {
     sentences.push(
       `${approvals.length} token account${approvals.length === 1 ? ' is' : 's are'} approved to another address` +
         (whole > 0
           ? `, and ${whole === 1 ? 'it covers' : 'they cover'} the whole balance`
+          : '') +
+        (unknown > 0
+          ? ` (${unknown} approval${unknown === 1 ? '' : 's'} had an unreadable amount and ${unknown === 1 ? 'is' : 'are'} counted as whole-balance)`
           : ''),
     );
   }

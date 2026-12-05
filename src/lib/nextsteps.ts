@@ -42,7 +42,7 @@ export function nextSteps(
       level: 'high',
       action: 'Do not buy this one',
       because:
-        'A buy quote exists but the sell quote returns nothing — that is the honeypot pattern.',
+        'A buy quote exists but the sell quote returns zero — selling gives back nothing. That is the honeypot pattern.',
     });
   } else if (sell.status === 'no-quote' || sell.status === 'unknown') {
     steps.push({

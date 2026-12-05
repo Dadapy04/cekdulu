@@ -81,12 +81,6 @@ export async function scanWallet(
       found.failures,
     );
   }
-  if (found.tokens.length === 0) {
-    throw new Error(
-      'This wallet holds no tokens with a balance — or this is a token mint, not a wallet.',
-    );
-  }
-
   const notes: string[] = [];
   if (found.staleAgeMs != null) {
     notes.push(
@@ -102,6 +96,24 @@ export async function scanWallet(
         ? `Approvals were read for ${found.approvals.read} of ${total} tokens — the other ${found.approvals.unverified} are unverified, not safe.`
         : 'Approvals could not be read for this wallet — unverified, never "nothing can move them".',
     );
+  }
+
+  // No token with a balance is a real answer, not a failure: a wallet
+  // holding only SOL gets a result card saying so, not a red error box
+  // with a Retry button.
+  if (found.tokens.length === 0) {
+    notes.push(
+      'This wallet holds no tokens with a balance — or this is a token mint, not a wallet.',
+    );
+    return {
+      address,
+      holdings: [],
+      rows: [],
+      summary: summariseWallet([]),
+      partial: false,
+      drain: drainRisk([], found.approvals.unverified),
+      notes,
+    };
   }
 
   const holdings = found.tokens;
@@ -142,6 +154,9 @@ export async function scanWallet(
         score: scan.score,
         verdict: scan.verdict,
         valueUsd: price != null && Number.isFinite(price) ? holding.amount * price : null,
+        // The light scan runs the Token-2022 check: a Permanent Delegate
+        // lowers the score, and the wallet card must say why.
+        token2022: scan.token2022,
       });
     } catch (err) {
       if (isAbort(err)) {
@@ -156,6 +171,7 @@ export async function scanWallet(
         score: null,
         verdict: null,
         valueUsd: null,
+        token2022: null,
       });
     }
     options.onProgress?.(rows.length, targets.length, null);

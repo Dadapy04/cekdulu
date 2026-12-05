@@ -15,7 +15,7 @@ import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
 import { useLang } from '../lib/language';
-import type { Dict } from '../lib/i18n';
+import { LOCALES, type Dict } from '../lib/i18n';
 
 const FAKE_AIRDROP = 'https://airdrop-solana-free.xyz/claim';
 const SAFE_SITE = 'https://solana.com';
@@ -41,7 +41,7 @@ export default function LinkTab({
   onResult: (check: LinkCheck) => void;
   onMakeContent: () => void;
 }) {
-  const { s } = useLang();
+  const { s, lang } = useLang();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +86,12 @@ export default function LinkTab({
     setCheck(DEMO_LINK);
     setExplanation({ text: templateExplainLink(DEMO_LINK), source: 'template' });
     setDemo(true);
+    // The demo is a real check on screen, so Make Content must use it —
+    // not whatever check ran before — and stale Copied labels go away.
+    onResult(DEMO_LINK);
+    setCopied(false);
+    setLinkCopied(false);
+    setImageFailed(false);
   }
 
   async function run(value?: string) {
@@ -116,7 +122,6 @@ export default function LinkTab({
       setCheck(base);
       onResult(base);
       setLoading(false);
-      setExplaining(true);
 
       // Then the live evidence — redirects, final domain, HTTP status. It can
       // raise the risk, never lower it, and a failure only adds a note.
@@ -146,7 +151,10 @@ export default function LinkTab({
       );
 
       // The explanation must name where the link really ends up, so the
-      // destination from the live fetch is passed with the check.
+      // destination from the live fetch is passed with the check. Only now
+      // does the explanation start — showing "Writing…" during the fetch
+      // above would claim work that has not begun.
+      setExplaining(true);
       const exp = await explainLink(final, live != null ? hostOf(live.finalUrl) : null);
       if (runId.current !== id) return;
       setExplanation(exp);
@@ -281,7 +289,7 @@ export default function LinkTab({
             <ScoreRing
               score={check.riskScore}
               verdict={check.verdict}
-              ariaLabel={`Risk score ${check.riskScore} out of 100`}
+              ariaLabel={s.linkRiskAria(check.riskScore)}
             />
             <div className="score-meta">
               <div className="name host-name">{check.host}</div>
@@ -315,7 +323,11 @@ export default function LinkTab({
             </>
           )}
 
-          {(check.drainRisk || check.verdict === 'High Risk') && (
+          {/* The drainer steps assume a drainer pattern, so they show only
+              when one was found. "What to do now" shows for any High Risk
+              verdict — but the revoke step only when a wallet may have been
+              connected, i.e. a drainer pattern. */}
+          {check.drainRisk && (
             <>
               <h3>{s.linkDrainerTitle}</h3>
               <ol className="next-steps">
@@ -332,11 +344,16 @@ export default function LinkTab({
                   <span className="step-because">{s.linkDrainerStep3b}</span>
                 </li>
               </ol>
+            </>
+          )}
+
+          {(check.drainRisk || check.verdict === 'High Risk') && (
+            <>
               <h3>{s.linkDoNow}</h3>
               <ul className="reasons">
                 <li>{s.linkDo1}</li>
                 <li>{s.linkDo2}</li>
-                <li>{s.linkDo3}</li>
+                {check.drainRisk && <li>{s.linkDo3}</li>}
               </ul>
             </>
           )}
@@ -385,7 +402,7 @@ export default function LinkTab({
 
           <p className="hint" style={{ marginTop: 14 }}>
             {s.linkCheckedAt(
-              new Date(check.checkedAt).toLocaleTimeString('en-US', {
+              new Date(check.checkedAt).toLocaleTimeString(LOCALES[lang], {
                 hour: '2-digit',
                 minute: '2-digit',
               }),

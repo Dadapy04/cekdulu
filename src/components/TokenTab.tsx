@@ -15,7 +15,6 @@ import { extractMints } from '../lib/mintinput';
 import { DEMO_TOKEN, suggestTokens, type Suggestion } from '../lib/demodata';
 import { classifyInput, pickMatch, rankMatches, rowAgeLabel, type RankedMatch } from '../lib/namesearch';
 import {
-  EVM_SCOPE_NOTE,
   checkEvm,
   resolveEvmChain,
   searchByName,
@@ -34,7 +33,7 @@ import WalletCheck from './WalletCheck';
 import NextSteps from './NextSteps';
 import { nextSteps } from '../lib/nextsteps';
 import { useLang } from '../lib/language';
-import type { Dict } from '../lib/i18n';
+import { LOCALES, type Dict } from '../lib/i18n';
 import { deepenToken, type DeepCheck } from '../lib/deep';
 import { roundTripLabel, sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
@@ -66,12 +65,12 @@ function verdictClass(v: Verdict): string {
 }
 
 /** A yes/no fact that this check could not read is "Unknown", never "No". */
-function yesNo(v: boolean | null): string {
-  return v == null ? 'Unknown' : v ? 'Yes' : 'No';
+function yesNo(v: boolean | null, s: Dict): string {
+  return v == null ? s.commonUnknown : v ? s.commonYes : s.commonNo;
 }
 
-function honeypotLabel(v: boolean | null): string {
-  return v == null ? 'Unknown' : v ? 'Yes — cannot sell' : 'No';
+function honeypotLabel(v: boolean | null, s: Dict): string {
+  return v == null ? s.commonUnknown : v ? s.tokenHoneypotYes : s.commonNo;
 }
 
 /** Turn transport-level failures into an explanation a user can act on.
@@ -118,7 +117,7 @@ function PartBar({ label, pts, max }: { label: string; pts: number; max: number 
     <div
       className="bar-row"
       role="img"
-      aria-label={`${label}: ${pts} of ${max} points`}
+      aria-label={`${label}: ${pts}/${max}`}
       title={`${label}: ${pts}/${max}`}
     >
       <span>{label}</span>
@@ -150,7 +149,7 @@ export default function TokenTab({
   onResult: (scan: TokenScan) => void;
   onMakeContent: () => void;
 }) {
-  const { s } = useLang();
+  const { s, lang } = useLang();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,7 +259,7 @@ export default function TokenTab({
         setHint({
           kind: 'address',
           address: parsed.value,
-          hint: 'EVM address — a quick honeypot and liquidity check on Ethereum, BSC, Base or Arbitrum.',
+          hint: s.tokenEvmHint,
         });
         return;
       }
@@ -268,7 +267,7 @@ export default function TokenTab({
         setHint({
           kind: 'no-address',
           address: null,
-          hint: `Name search: Check looks for “${parsed.query}” on DexScreener, across chains.`,
+          hint: s.tokenNameSearchHint(parsed.query),
         });
         return;
       }
@@ -389,6 +388,12 @@ export default function TokenTab({
     setSearchNote(null);
     setPair(null);
     setSuggestions([]);
+    // The demo is a real result on screen, so Make Content must use it —
+    // not whatever check ran before — and stale Copied labels go away.
+    onResult(DEMO_TOKEN);
+    setCopied(false);
+    setLinkCopied(false);
+    setImageFailed(false);
   }
 
   /** The slower half of a check: holder groups, and whatever else the deeper
@@ -505,9 +510,7 @@ export default function TokenTab({
       const resolved = chain ?? (await resolveEvmChain(address));
       if (runId.current !== id) return;
       if (resolved == null) {
-        setError(
-          'DexScreener has no market for this address on any chain yet, so there is nothing to check. A brand-new token may not be trading, or the address may belong to a different chain than the pool you mean.',
-        );
+        setError(s.tokenEvmNoMarket);
         return;
       }
       const result = await checkEvm(address, resolved);
@@ -548,9 +551,7 @@ export default function TokenTab({
       if (runId.current !== id) return;
       const pick = pickMatch(found);
       if (pick.kind === 'none') {
-        setSearchNote(
-          `No token found named “${query}” on any chain — try the contract address instead.`,
-        );
+        setSearchNote(s.tokenSearchNone(query));
         return;
       }
       if (pick.kind === 'single') {
@@ -583,11 +584,7 @@ export default function TokenTab({
     }
     // The list holds ten entries: adding an eleventh drops the oldest one, and
     // that is said out loud instead of happening quietly.
-    setWatchNote(
-      watched.length >= 10
-        ? 'The watchlist holds ten tokens, so the oldest one was dropped.'
-        : null,
-    );
+    setWatchNote(watched.length >= 10 ? s.tokenWatchFull : null);
     setWatched(
       addToWatch({
         mint: scan.mint,
@@ -647,7 +644,7 @@ export default function TokenTab({
 
   return (
     <div>
-      <div className="mode-switch" role="group" aria-label="What to check">
+      <div className="mode-switch" role="group" aria-label={s.tokenModeLabel}>
         <button
           type="button"
           className={mode === 'token' ? 'active' : ''}
@@ -905,10 +902,10 @@ export default function TokenTab({
                 {option.chainLabel}
                 <br />
                 <span className="hint">
-                  {fmtUsd(option.liquidityUsd)} total liq · {fmtUsd(option.volume24hUsd)} total 24h
+                  {s.tokenPickerTotals(fmtUsd(option.liquidityUsd), fmtUsd(option.volume24hUsd))}
                 </span>
                 <br />
-                <span className="hint">{rowAgeLabel(option.oldestPairAt) ?? 'age unknown'}</span>
+                <span className="hint">{rowAgeLabel(option.oldestPairAt, Date.now(), s.ageLabel) ?? s.tokenAgeUnknown}</span>
               </span>
             </button>
           ))}
@@ -926,7 +923,7 @@ export default function TokenTab({
           <h2>
             {s.tokenEvmTitle} <span className="badge neutral">{evmChainLabel}</span>
           </h2>
-          <p className="hint">{EVM_SCOPE_NOTE}</p>
+          <p className="hint">{s.tokenEvmScope}</p>
           {evm.kind === 'check' ? (
             <>
               <div className="score-wrap">
@@ -934,12 +931,12 @@ export default function TokenTab({
                   size={120}
                   score={evm.check.score}
                   verdict={evm.check.verdict}
-                  ariaLabel={`Score ${evm.check.score} out of 100`}
+                  ariaLabel={s.scoreAria(evm.check.score)}
                 />
                 <div className="score-meta">
                   <div className="sub">
-                    <span>Price {fmtUsd(evm.check.market.priceUsd)}</span>
-                    <span>Liq {fmtUsd(evm.check.market.liquidityUsd)}</span>
+                    <span>{s.tokenPriceLabel} {fmtUsd(evm.check.market.priceUsd)}</span>
+                    <span>{s.tokenEvmLiq} {fmtUsd(evm.check.market.liquidityUsd)}</span>
                   </div>
                   <span className={`badge ${verdictClass(evm.check.verdict)}`}>
                     {evm.check.verdict}
@@ -949,27 +946,27 @@ export default function TokenTab({
               <h3>{s.tokenEvmFacts}</h3>
               <div className="stat-grid">
                 <div className="stat">
-                  <div className="k">Honeypot</div>
-                  <div className="v">{honeypotLabel(evm.check.facts.isHoneypot)}</div>
+                  <div className="k">{s.evmHoneypot}</div>
+                  <div className="v">{honeypotLabel(evm.check.facts.isHoneypot, s)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Sell tax</div>
+                  <div className="k">{s.evmSellTax}</div>
                   <div className="v">{fmtPct(evm.check.facts.sellTaxPct)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Buy tax</div>
+                  <div className="k">{s.evmBuyTax}</div>
                   <div className="v">{fmtPct(evm.check.facts.buyTaxPct)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Transfers pausable</div>
-                  <div className="v">{yesNo(evm.check.facts.transferPausable)}</div>
+                  <div className="k">{s.evmTransferPausable}</div>
+                  <div className="v">{yesNo(evm.check.facts.transferPausable, s)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Open source</div>
-                  <div className="v">{yesNo(evm.check.facts.openSource)}</div>
+                  <div className="k">{s.evmOpenSource}</div>
+                  <div className="v">{yesNo(evm.check.facts.openSource, s)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">24h volume</div>
+                  <div className="k">{s.evmVolume24h}</div>
                   <div className="v">{fmtUsd(evm.check.market.volume24hUsd)}</div>
                 </div>
               </div>
@@ -980,8 +977,8 @@ export default function TokenTab({
                 ))}
               </ul>
               <p className="hint" style={{ marginTop: 12 }}>
-                Contract: <span className="mono">{evm.check.address}</span> · Checked{' '}
-                {new Date(evm.check.checkedAt).toLocaleTimeString('en-US', {
+                {s.tokenContract}: <span className="mono">{evm.check.address}</span> · {s.tokenChecked}{' '}
+                {new Date(evm.check.checkedAt).toLocaleTimeString(LOCALES[lang], {
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
@@ -992,28 +989,28 @@ export default function TokenTab({
               <p className="warn-hint">{evm.note}</p>
               <div className="stat-grid">
                 <div className="stat">
-                  <div className="k">Price</div>
+                  <div className="k">{s.tokenPriceLabel}</div>
                   <div className="v">{fmtUsd(evm.basics.market?.priceUsd)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Pool liquidity</div>
+                  <div className="k">{s.tokenPoolLiquidity}</div>
                   <div className="v">{fmtUsd(evm.basics.market?.liquidityUsd)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">24h volume</div>
+                  <div className="k">{s.evmVolume24h}</div>
                   <div className="v">{fmtUsd(evm.basics.market?.volume24hUsd)}</div>
                 </div>
                 <div className="stat">
-                  <div className="k">Pair age</div>
+                  <div className="k">{s.tokenPairAge}</div>
                   <div className="v">
                     {evm.basics.market?.pairAgeDays == null
                       ? '—'
-                      : `${Math.floor(evm.basics.market.pairAgeDays)} days`}
+                      : s.tokenDays(Math.floor(evm.basics.market.pairAgeDays))}
                   </div>
                 </div>
               </div>
               <p className="hint" style={{ marginTop: 12 }}>
-                Contract: <span className="mono">{evm.basics.address}</span>
+                {s.tokenContract}: <span className="mono">{evm.basics.address}</span>
               </p>
             </>
           )}
@@ -1022,7 +1019,7 @@ export default function TokenTab({
 
       {mode === 'token' && pair != null && (
         <div className="card compare" aria-live="polite">
-          <h2>Compare</h2>
+          <h2>{s.tokenCompareTitle}</h2>
           <div className="compare-head">
             {[pair.a, pair.b].map((token) => (
               <div className="compare-side" key={token.mint}>
@@ -1030,7 +1027,7 @@ export default function TokenTab({
                   size={104}
                   score={token.score}
                   verdict={token.verdict}
-                  ariaLabel={`${token.symbol} score ${token.score} out of 100`}
+                  ariaLabel={`${token.symbol} · ${s.scoreAria(token.score)}`}
                 />
                 <div className="name">{token.symbol}</div>
                 <span className={`badge ${verdictClass(token.verdict)}`}>
@@ -1049,11 +1046,10 @@ export default function TokenTab({
             ))}
           </div>
           <p className="hint" style={{ marginTop: 8 }}>
-            A highlighted value is the better one where that is unambiguous — a
-            higher score, or a lower top-10 share.
+            {s.tokenCompareNote}
           </p>
           <button className="btn secondary" onClick={() => setPair(null)}>
-            Close comparison
+            {s.commonClose}
           </button>
         </div>
       )}
@@ -1064,14 +1060,14 @@ export default function TokenTab({
             <ScoreRing
               score={scan.score}
               verdict={scan.verdict}
-              ariaLabel={`Score ${scan.score} out of 100`}
+              ariaLabel={s.scoreAria(scan.score)}
             />
             <div className="score-meta">
               <div className="name">
                 {scan.name} ({scan.symbol})
               </div>
               <div className="sub">
-                <span>Price {fmtUsd(scan.priceUsd)}</span>
+                <span>{s.tokenPriceLabel} {fmtUsd(scan.priceUsd)}</span>
                 <span>MCap {fmtUsd(scan.marketCapUsd)}</span>
               </div>
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
@@ -1081,9 +1077,9 @@ export default function TokenTab({
               {demo && (
                 <span className="badge neutral">{s.demoLabel}</span>
               )}
-              {drop > 0 && (
+              {drop > 0 && savedScore != null && (
                 <span className="badge risk">
-                  Score dropped {savedScore} → {scan.score}
+                  {s.tokenScoreDropped(savedScore, scan.score)}
                 </span>
               )}
             </div>
@@ -1091,10 +1087,10 @@ export default function TokenTab({
 
           <h3>{s.tokenBreakdownTitle}</h3>
           <div className="breakdown">
-            <PartBar label="Mint authority" pts={scan.parts.mint} max={20} />
-            <PartBar label="Freeze authority" pts={scan.parts.freeze} max={20} />
-            <PartBar label="Holder concentration" pts={scan.parts.holders} max={30} />
-            <PartBar label="Liquidity & market" pts={scan.parts.liquidity} max={30} />
+            <PartBar label={s.tokenPartMint} pts={scan.parts.mint} max={20} />
+            <PartBar label={s.tokenPartFreeze} pts={scan.parts.freeze} max={20} />
+            <PartBar label={s.tokenPartHolders} pts={scan.parts.holders} max={30} />
+            <PartBar label={s.tokenPartLiquidity} pts={scan.parts.liquidity} max={30} />
           </div>
 
           {scan.top10SharePct != null && (
@@ -1110,27 +1106,27 @@ export default function TokenTab({
 
           <div className="stat-grid">
             <div className="stat">
-              <div className="k">Top-10 holders</div>
+              <div className="k">{s.tokenStatTop10}</div>
               <div className="v">
-                {scan.holdersUnavailable ? 'UNAVAILABLE' : fmtPct(scan.top10SharePct)}
+                {scan.holdersUnavailable ? s.tokenUnavailable : fmtPct(scan.top10SharePct)}
               </div>
             </div>
             <div className="stat">
-              <div className="k">Pool liquidity</div>
+              <div className="k">{s.tokenPoolLiquidity}</div>
               <div className="v">{fmtUsd(scan.liquidityUsd)}</div>
             </div>
             <div className="stat">
-              <div className="k">24h volume</div>
+              <div className="k">{s.evmVolume24h}</div>
               <div className="v">{fmtUsd(scan.volume24hUsd)}</div>
             </div>
             <div className="stat">
-              <div className="k">Pair age</div>
+              <div className="k">{s.tokenPairAge}</div>
               <div className="v">
-                {scan.pairAgeDays == null ? '—' : `${Math.floor(scan.pairAgeDays)} days`}
+                {scan.pairAgeDays == null ? '—' : s.tokenDays(Math.floor(scan.pairAgeDays))}
               </div>
             </div>
             <div className="stat">
-              <div className="k">Sell quote</div>
+              <div className="k">{s.tokenStatSellQuote}</div>
               <div className="v">{sellStatusLabel(scan.sell.status)}</div>
             </div>
             <div
@@ -1141,15 +1137,15 @@ export default function TokenTab({
                   : undefined
               }
             >
-              <div className="k">Token-2022</div>
+              <div className="k">{s.tokenStatT22}</div>
               <div className="v">
                 {scan.token2022 == null
-                  ? 'Unknown'
+                  ? s.commonUnknown
                   : scan.token2022.is2022
                     ? scan.token2022.found.length > 0
-                      ? `Yes — ${scan.token2022.found.join(', ')} (−${scan.token2022.penalty} points)`
-                      : 'Yes — no risky extension'
-                    : 'No (standard SPL)'}
+                      ? s.tokenT22YesFound(scan.token2022.found.join(', '), scan.token2022.penalty)
+                      : s.tokenT22YesClean
+                    : s.tokenT22No}
               </div>
             </div>
           </div>
@@ -1166,8 +1162,8 @@ export default function TokenTab({
             <>
               <h3>{s.tokenTopHolders}</h3>
               <div className="holder-row holder-head">
-                <span>Token account</span>
-                <span>Share</span>
+                <span>{s.tokenHolderAccount}</span>
+                <span>{s.tokenHolderShare}</span>
               </div>
               {scan.topHolders.map((h) => (
                 <div className="holder-row" key={h.address}>
@@ -1180,23 +1176,20 @@ export default function TokenTab({
               <h3>{s.tokenLeftOut}</h3>
               {leftOut === 0 ? (
                 <p className="hint" style={{ marginBottom: 0 }}>
-                  No pool vault, burned supply or exchange wallet was among the largest
-                  accounts this time.
+                  {s.tokenLeftOutNone}
                 </p>
               ) : (
                 <div className="chips">
-                  {scan.excluded.pool && <span className="chip neutral">Pool vault</span>}
-                  {scan.excluded.burn && <span className="chip neutral">Burned supply</span>}
+                  {scan.excluded.pool && <span className="chip neutral">{s.tokenChipPool}</span>}
+                  {scan.excluded.burn && <span className="chip neutral">{s.tokenChipBurn}</span>}
                   {scan.excluded.exchange && (
-                    <span className="chip neutral">Exchange wallet</span>
+                    <span className="chip neutral">{s.tokenChipExchange}</span>
                   )}
                 </div>
               )}
               {scan.dexId != null && !scan.excluded.poolChecked && (
                 <p className="warn-hint">
-                  Pool vault not derived for {dexLabel(scan.dexId)} yet — the top-10 count
-                  can still include the pool&apos;s own vault, so concentration may look
-                  higher than it is.
+                  {s.tokenVaultWarning(dexLabel(scan.dexId))}
                 </p>
               )}
             </>
@@ -1223,14 +1216,14 @@ export default function TokenTab({
 
           {explaining && (
             <p className="loading" role="status">
-              Writing the explanation…
+              {s.tokenExplaining}
             </p>
           )}
 
           {explanation != null && (
             <>
               <h3>
-                Explanation{' '}
+                {s.tokenExplanationTitle}{' '}
                 <span className={`badge ${explanation.source === 'ai' ? 'ai' : 'template'}`}>
                   {explanation.source === 'ai' ? 'AI' : 'Template'}
                 </span>
@@ -1243,8 +1236,8 @@ export default function TokenTab({
           <p className="hint" style={{ marginTop: 14 }}>
             Mint: <span className="mono">{scan.mint}</span>
             {scan.dexId != null && <> · {dexLabel(scan.dexId)} pair</>}
-            {' · Checked '}
-            {new Date(scan.scannedAt).toLocaleTimeString('en-US', {
+            {' · '}{s.tokenChecked}{' '}
+            {new Date(scan.scannedAt).toLocaleTimeString(LOCALES[lang], {
               hour: '2-digit',
               minute: '2-digit',
             })}
@@ -1252,7 +1245,7 @@ export default function TokenTab({
               <>
                 {' · '}
                 <a href={scan.dexUrl} target="_blank" rel="noreferrer">
-                  View on DexScreener
+                  {s.tokenViewDex}
                 </a>
               </>
             )}

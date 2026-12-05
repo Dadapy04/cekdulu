@@ -72,7 +72,7 @@ body {
   line-height: 1.1;
   /* Soft amber glow that breathes around the whole wordmark. */
   filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.45));
-  animation: brand-glow 2.4s ease-in-out infinite;
+  animation: brand-glow 2s ease-in-out infinite;
 }
 
 /* The gradient half of the wordmark, with a shine band that sweeps across
@@ -87,50 +87,51 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: brand-shine 3s ease-in-out infinite;
+  animation: brand-shine 2.5s ease-in-out infinite;
 }
 
 /* CSS-drawn four-point sparkles around the wordmark. The spans are empty:
-   the star is a clip-path, so nothing here can render as emoji. */
+   the star is a clip-path, so nothing here can render as emoji. Base
+   opacity is 0: only the twinkle animation makes a sparkle visible. */
 .brand .sparkle {
   position: absolute;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   background: #fde68a;
   clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
   opacity: 0;
-  filter: drop-shadow(0 0 8px rgba(252, 211, 77, 0.95));
+  filter: drop-shadow(0 0 9px rgba(252, 211, 77, 0.95));
   pointer-events: none;
-  animation: brand-twinkle 1.6s ease-in-out infinite;
+  animation: brand-twinkle 1.4s ease-in-out infinite;
 }
 
 .brand .sparkle-1 {
-  top: -8px;
-  right: -6px;
+  top: -9px;
+  right: -7px;
 }
 
 .brand .sparkle-2 {
-  top: 6px;
-  left: -16px;
-  width: 12px;
-  height: 12px;
-  animation-delay: 0.4s;
+  top: 7px;
+  left: -18px;
+  width: 14px;
+  height: 14px;
+  animation-delay: 0.35s;
 }
 
 .brand .sparkle-3 {
-  right: 30px;
-  bottom: -6px;
-  width: 13px;
-  height: 13px;
-  animation-delay: 0.8s;
+  right: 32px;
+  bottom: -7px;
+  width: 15px;
+  height: 15px;
+  animation-delay: 0.7s;
 }
 
 .brand .sparkle-4 {
-  top: -10px;
+  top: -11px;
   left: 42%;
-  width: 11px;
-  height: 11px;
-  animation-delay: 1.2s;
+  width: 13px;
+  height: 13px;
+  animation-delay: 1.05s;
 }
 
 @keyframes brand-glow {
@@ -139,7 +140,7 @@ body {
     filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.45));
   }
   50% {
-    filter: drop-shadow(0 0 16px rgba(252, 211, 77, 0.7));
+    filter: drop-shadow(0 0 18px rgba(252, 211, 77, 0.75));
   }
 }
 
@@ -162,7 +163,7 @@ body {
   }
   50% {
     opacity: 1;
-    transform: scale(1.25);
+    transform: scale(1.35);
   }
 }
 
@@ -171,6 +172,14 @@ body {
   .brand .brand-accent,
   .brand .sparkle {
     animation: none !important;
+  }
+  /* Reduced motion must not hide the sparkles: their base opacity is 0
+     and only the animation makes them visible, so with the animation off
+     they would never appear at all. Static and visible instead — the user
+     asked for less motion, not for the stars to vanish. */
+  .brand .sparkle {
+    opacity: 0.9;
+    transform: none;
   }
 }
 
@@ -202,6 +211,8 @@ body {
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
+  /* One line, always: at 390px the header pills wrapped to three lines. */
+  white-space: nowrap;
 }
 
 .live-dot {
@@ -237,7 +248,7 @@ body {
 }
 
 .tabs button {
-  /* flex-basis 0 with min-width 0 keeps four tabs equal, so the widest label
+  /* flex-basis 0 with min-width 0 keeps five tabs equal, so the widest label
      ("Make Content") no longer squeezes "Check Token" to its very edge. */
   flex: 1 1 0;
   min-width: 0;
@@ -1680,11 +1691,18 @@ ul.about-list strong {
 
 @media (max-width: 400px) {
   /* Five tabs on a 390px phone: the labels get one step smaller instead of
-     pressing against the pill's edges. */
+     pressing against the pill's edges. "Make Content" still overflowed by
+     4px at 10.5px, so it drops to 10px with 2px side padding — and the bar
+     itself gives back 6px of side padding plus 2px per gap, so each tab
+     gains ~4px of room. */
+  .tabs {
+    padding: 10px 10px;
+    gap: 4px;
+  }
   .tabs button {
-    padding: 9px 3px;
+    padding: 9px 2px;
     gap: 3px;
-    font-size: 10.5px;
+    font-size: 9.5px;
   }
 }
 
