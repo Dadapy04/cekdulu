@@ -164,7 +164,6 @@ export const id: Dict = {
   linkDownloadImage: 'Unduh gambar berbagi',
   linkImageFailed: 'Browser ini tidak bisa menggambar gambarnya. Screenshot tetap bisa.',
   linkMakeContent: 'Buat Konten →',
-  linkCheckedPrefix: 'Dicek',
   linkErrorGeneric: 'Cek gagal. Silakan coba lagi.',
   contentTitle: 'Buat Konten',
   contentHint:

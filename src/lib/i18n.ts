@@ -214,7 +214,6 @@ export interface Dict {
   linkDownloadImage: string;
   linkImageFailed: string;
   linkMakeContent: string;
-  linkCheckedPrefix: string;
   linkErrorGeneric: string;
   // Make Content
   contentTitle: string;
@@ -499,7 +498,6 @@ export const STRINGS: Record<Lang, Dict> = {
     linkDownloadImage: 'Download share image',
     linkImageFailed: 'This browser could not draw the image. A screenshot still works.',
     linkMakeContent: 'Make Content →',
-    linkCheckedPrefix: 'Checked',
     linkErrorGeneric: 'Check failed. Please try again.',
     contentTitle: 'Make Content',
     contentHint:

@@ -64,17 +64,106 @@ body {
 }
 
 .brand {
+  position: relative;
+  display: inline-block;
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -1px;
   line-height: 1.1;
+  /* Soft amber glow that breathes around the whole wordmark. */
+  filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.35));
+  animation: brand-glow 3.2s ease-in-out infinite;
 }
 
-.brand span {
-  background: linear-gradient(135deg, #fcd34d, #fb923c);
+/* The gradient half of the wordmark, with a shine band that sweeps across
+   it every few seconds. The band is a second background layer clipped to
+   the text; at rest it sits off-screen, so the wordmark reads normally. */
+.brand .brand-accent {
+  background:
+    linear-gradient(100deg, transparent 44%, rgba(255, 255, 255, 0.85) 50%, transparent 56%),
+    linear-gradient(135deg, #fcd34d, #fb923c);
+  background-size: 250% 100%, 100% 100%;
+  background-position: 100% 0, 0 0;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: brand-shine 4.5s ease-in-out infinite;
+}
+
+/* CSS-drawn four-point sparkles around the wordmark. The spans are empty:
+   the star is a clip-path, so nothing here can render as emoji. */
+.brand .sparkle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #fde68a;
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+  opacity: 0;
+  filter: drop-shadow(0 0 4px rgba(252, 211, 77, 0.9));
+  pointer-events: none;
+  animation: brand-twinkle 2.8s ease-in-out infinite;
+}
+
+.brand .sparkle-1 {
+  top: -6px;
+  right: -4px;
+}
+
+.brand .sparkle-2 {
+  top: 4px;
+  left: -12px;
+  width: 7px;
+  height: 7px;
+  animation-delay: 0.9s;
+}
+
+.brand .sparkle-3 {
+  right: 24px;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  animation-delay: 1.8s;
+}
+
+@keyframes brand-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(252, 211, 77, 0.55));
+  }
+}
+
+@keyframes brand-shine {
+  0%,
+  55% {
+    background-position: 100% 0, 0 0;
+  }
+  85%,
+  100% {
+    background-position: 0% 0, 0 0;
+  }
+}
+
+@keyframes brand-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand,
+  .brand .brand-accent,
+  .brand .sparkle {
+    animation: none !important;
+  }
 }
 
 .tagline {

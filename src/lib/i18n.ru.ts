@@ -164,7 +164,6 @@ export const ru: Dict = {
   linkDownloadImage: 'Скачать картинку',
   linkImageFailed: 'Этот браузер не смог нарисовать картинку. Скриншот всё равно сработает.',
   linkMakeContent: 'Создать контент →',
-  linkCheckedPrefix: 'Проверено',
   linkErrorGeneric: 'Проверка не удалась. Попробуйте ещё раз.',
   contentTitle: 'Создать контент',
   contentHint:

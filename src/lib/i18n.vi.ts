@@ -164,7 +164,6 @@ export const vi: Dict = {
   linkDownloadImage: 'Tải ảnh chia sẻ',
   linkImageFailed: 'Trình duyệt này không vẽ được ảnh. Chụp màn hình vẫn được.',
   linkMakeContent: 'Làm nội dung →',
-  linkCheckedPrefix: 'Đã kiểm tra',
   linkErrorGeneric: 'Kiểm tra thất bại. Vui lòng thử lại.',
   contentTitle: 'Làm nội dung',
   contentHint:

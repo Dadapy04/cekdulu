@@ -65,7 +65,7 @@ export default function AboutSheet({
           answer into a Short so the next person can be warned too.
         </p>
 
-        <h3>The four tabs</h3>
+        <h3>The five tabs</h3>
         <ul className="about-list">
           <li>
             <strong>Check Token</strong> — paste a mint or contract address, or type a
@@ -87,7 +87,15 @@ export default function AboutSheet({
             <strong>Learn</strong> — four lessons for someone who has never used
             crypto: the drainer signature, the rug pull, the fake airdrop link and
             the honeypot. Each one is how the trap works, one example, the fact most
-            people learn too late, and a link into the check that catches it.
+            people learn too late, and a link into the check that catches it. Each
+            lesson ends in a quiz question, with the score at the end.
+          </li>
+          <li>
+            <strong>Explore</strong> — browse the most-boosted and newest Solana
+            tokens from DexScreener without knowing an address: the boosted list is
+            a paid spotlight, not an organic trend. Tap Check on any row for the
+            real score, and see the safest and riskiest tokens from your own
+            checks.
           </li>
         </ul>
 

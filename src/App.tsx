@@ -119,7 +119,10 @@ function Shell() {
     <div className="app">
       <header className="header">
         <div className="brand">
-          Check<span>First</span>
+          Check<span className="brand-accent">First</span>
+          <span className="sparkle sparkle-1" aria-hidden="true" />
+          <span className="sparkle sparkle-2" aria-hidden="true" />
+          <span className="sparkle sparkle-3" aria-hidden="true" />
         </div>
         <p className="tagline">{s.appTagline}</p>
         <div className="header-meta">

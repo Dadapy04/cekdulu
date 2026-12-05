@@ -153,7 +153,6 @@ export const zh: Dict = {
   linkDownloadImage: '下载分享图片',
   linkImageFailed: '此浏览器无法绘制图片。截图仍然可用。',
   linkMakeContent: '制作内容 →',
-  linkCheckedPrefix: '已检查',
   linkErrorGeneric: '检查失败。请重试。',
   contentTitle: '制作内容',
   contentHint:

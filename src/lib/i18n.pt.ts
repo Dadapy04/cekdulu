@@ -165,7 +165,6 @@ export const pt: Dict = {
   linkDownloadImage: 'Baixar imagem para compartilhar',
   linkImageFailed: 'Este navegador não conseguiu desenhar a imagem. Uma captura de tela funciona.',
   linkMakeContent: 'Criar conteúdo →',
-  linkCheckedPrefix: 'Verificado',
   linkErrorGeneric: 'A verificação falhou. Tente novamente.',
   contentTitle: 'Criar conteúdo',
   contentHint:
