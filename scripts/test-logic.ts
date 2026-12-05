@@ -79,6 +79,10 @@ import {
 } from '../src/lib/namesearch';
 import {
   marketFromPairs,
+  mergeSearchRows,
+  parseCoinPlatforms,
+  parseCoinSearch,
+  parseGoPlus,
   parseHoneypot,
   scoreEvm,
   verdictFor,
@@ -1883,18 +1887,133 @@ check(
 );
 check('an unknown chain keeps its slug', chainLabel('somechain') === 'somechain', chainLabel('somechain'));
 check(
-  'only the four verified chains are scored',
-  isScoredChain('base') && isScoredChain('arbitrum') && !isScoredChain('polygon'),
+  'the nine verified chains are scored',
+  isScoredChain('base') &&
+    isScoredChain('arbitrum') &&
+    isScoredChain('polygon') &&
+    isScoredChain('optimism') &&
+    isScoredChain('avalanche') &&
+    isScoredChain('fantom') &&
+    isScoredChain('sonic') &&
+    !isScoredChain('zksync'),
 );
 check(
   'chainIsScored matches isScoredChain',
-  chainIsScored('BSC') === true && chainIsScored('avalanche') === false,
+  chainIsScored('BSC') === true && chainIsScored('zksync') === false,
 );
 check(
   'the basics note names the chain and the scored set',
-  evmUnavailableNote('polygon').includes('Polygon') &&
-    evmUnavailableNote('polygon').includes('Ethereum, BSC, Base and Arbitrum'),
-  evmUnavailableNote('polygon'),
+  evmUnavailableNote('zksync').includes('zkSync') &&
+    evmUnavailableNote('zksync').includes(
+      'Ethereum, BSC, Base, Polygon, Optimism, Arbitrum, Avalanche, Fantom and Sonic',
+    ),
+  evmUnavailableNote('zksync'),
+);
+
+// ---------- GoPlus facts ----------
+
+const goplusJson = {
+  code: 1,
+  message: 'OK',
+  result: {
+    '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359': {
+      is_honeypot: '0',
+      buy_tax: '0',
+      sell_tax: '0',
+      is_open_source: '1',
+      holder_count: '5179959',
+    },
+  },
+};
+const gpFacts = parseGoPlus(goplusJson, '0x3C499c542cEF5E3811e1192ce70d8cC03d5c3359');
+check(
+  'a GoPlus answer is read as it stands',
+  gpFacts?.isHoneypot === false &&
+    gpFacts?.holderCount === 5_179_959 &&
+    gpFacts?.simulationSuccess === null &&
+    gpFacts?.transferPausable === null,
+  JSON.stringify(gpFacts),
+);
+check(
+  'a GoPlus record with no honeypot verdict is unreadable',
+  parseGoPlus(
+    {
+      code: 1,
+      result: {
+        '0xabc': { is_honeypot: null, buy_tax: '0', sell_tax: '0', is_open_source: '1', holder_count: '10' },
+      },
+    },
+    '0xabc',
+  ) === null &&
+    parseGoPlus({ code: 1, result: {} }, '0xabc') === null &&
+    parseGoPlus({ code: 0, message: 'x' }, '0xabc') === null,
+);
+const gpHoneypot = parseGoPlus(
+  {
+    code: 1,
+    result: {
+      '0xabc': { is_honeypot: '1', buy_tax: '2.5', sell_tax: '99', is_open_source: '0', holder_count: '3' },
+    },
+  },
+  '0xABC',
+);
+check(
+  'a GoPlus honeypot reads as a honeypot',
+  gpHoneypot?.isHoneypot === true && gpHoneypot?.sellTaxPct === 99 && gpHoneypot?.buyTaxPct === 2.5,
+  JSON.stringify(gpHoneypot),
+);
+
+// ---------- CoinGecko canonical lookup ----------
+
+const coinSearchJson = {
+  coins: [
+    { id: 'wintermute-usdc-select', name: 'Wintermute USDC Select', symbol: 'ARMUSDCS', market_cap_rank: 607 },
+    { id: 'usd-coin', name: 'USD Coin', symbol: 'USDC', market_cap_rank: 4 },
+    { id: 'usd-coin-copy', name: 'USD Coin', symbol: 'USDC', market_cap_rank: 9000 },
+  ],
+};
+check(
+  'an exact ticker finds the best-ranked coin',
+  parseCoinSearch(coinSearchJson, 'USDC') === 'usd-coin',
+  String(parseCoinSearch(coinSearchJson, 'USDC')),
+);
+check(
+  'a name with no exact match finds nothing',
+  parseCoinSearch(coinSearchJson, 'USDD') === null && parseCoinSearch(null, 'USDC') === null,
+);
+const coinDetailJson = {
+  platforms: {
+    ethereum: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    base: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    solana: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    sui: '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC',
+    'hedera-hashgraph': '0.0.456858',
+    'binance-smart-chain': '',
+    unmapped: '0x1234567890123456789012345678901234567890',
+  },
+};
+const platforms = parseCoinPlatforms(coinDetailJson);
+check(
+  'platforms map to chains and skip non-addresses',
+  platforms.length === 3 &&
+    platforms.some((p) => p.chain === 'ethereum') &&
+    platforms.some((p) => p.chain === 'base') &&
+    platforms.some((p) => p.chain === 'solana'),
+  JSON.stringify(platforms),
+);
+const mergedRows = mergeSearchRows(
+  [
+    { chain: 'solana', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', liquidityUsd: 600_000 } as unknown as SearchRow,
+  ],
+  [
+    { chain: 'ethereum', address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', liquidityUsd: 100_000_000 } as unknown as SearchRow,
+    { chain: 'solana', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', liquidityUsd: 500_000 } as unknown as SearchRow,
+  ],
+);
+check(
+  'canonical rows join the search without duplicating a token',
+  mergedRows.length === 2 && mergedRows.some((r) => r.chain === 'ethereum'),
+  JSON.stringify(mergedRows.map((r) => r.chain)),
 );
 
 // ---------- Link text lures ----------

@@ -18,8 +18,10 @@ import {
   isScoredChain,
   parseSearchRows,
   sameAddress,
+  tokenKey,
   type SearchRow,
 } from './namesearch';
+import { isBase58Pubkey } from './mintinput';
 
 /** Every fact is `null` when this check could not learn it — an unknown fact
  *  is never scored as if it were bad. */
@@ -102,8 +104,40 @@ export function parseHoneypot(json: unknown): HoneypotFacts | null {
   };
 }
 
-/** Market data for one token on one chain, from the pairs the app already
- *  reads. Another chain's pair is a different asset and never counts. */
+/** Read one GoPlus token_security answer for one address. Null when the
+ *  answer carries no honeypot verdict at all — a record that names the token
+ *  but says nothing about selling it is "unreadable", never "clean". GoPlus
+ *  reports no simulation and no pause flag, so those facts stay unknown
+ *  (unknown deducts nothing) instead of being guessed. */
+export function parseGoPlus(json: unknown, address: string): HoneypotFacts | null {
+  if (json == null || typeof json !== 'object') return null;
+  const o = json as Record<string, unknown>;
+  if (o.code !== 1) return null;
+  const result = o.result as Record<string, unknown> | undefined;
+  if (result == null || typeof result !== 'object') return null;
+  const entry = result[address.toLowerCase()] as Record<string, unknown> | undefined;
+  if (entry == null || typeof entry !== 'object') return null;
+  const honeypot = entry.is_honeypot;
+  if (honeypot !== '0' && honeypot !== '1') return null;
+  const tax = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim() !== '' && /^-?[0-9]+(\.[0-9]+)?$/.test(value.trim())) {
+      return Number(value.trim());
+    }
+    return null;
+  };
+  const bool01 = (value: unknown): boolean | null =>
+    value === '1' ? true : value === '0' ? false : null;
+  return {
+    isHoneypot: honeypot === '1',
+    simulationSuccess: null,
+    buyTaxPct: tax(entry.buy_tax),
+    sellTaxPct: tax(entry.sell_tax),
+    transferPausable: null,
+    openSource: bool01(entry.is_open_source),
+    holderCount: num(entry.holder_count),
+  };
+}
 export function marketFromPairs(
   rows: SearchRow[],
   address: string,
@@ -247,13 +281,18 @@ export const EVM_UNAVAILABLE_NOTE =
   'Full risk check is not available for this chain yet — these are the market ' +
   'basics only, not a score.';
 
-/** The same note, naming the chain, so a Polygon token does not read as a
- *  generic failure. */
+/** The chains the scored quick check covers, in the order the note names
+ *  them. */
+export const SCORED_CHAIN_LABELS =
+  'Ethereum, BSC, Base, Polygon, Optimism, Arbitrum, Avalanche, Fantom and Sonic';
+
+/** The same note, naming the chain, so a token on an unscored chain does not
+ *  read as a generic failure. */
 export function evmUnavailableNote(chain: string): string {
   return (
     `Full risk check is not available for ${chainLabel(chain)} yet — these are ` +
     'the market basics only, not a score. The scored quick check covers ' +
-    'Ethereum, BSC, Base and Arbitrum.'
+    `${SCORED_CHAIN_LABELS}.`
   );
 }
 
@@ -262,6 +301,9 @@ export function evmUnavailableNote(chain: string): string {
 const DEX_SEARCH = 'https://api.dexscreener.com/latest/dex/search?q=';
 const DEX_PAIRS = 'https://api.dexscreener.com/latest/dex/tokens/';
 const HONEYPOT = 'https://api.honeypot.is/v2/IsHoneypot';
+const GOPLUS = 'https://api.gopluslabs.io/api/v1/token_security/';
+const COINGECKO_SEARCH = 'https://api.coingecko.com/api/v3/search?query=';
+const COINGECKO_COIN = 'https://api.coingecko.com/api/v3/coins/';
 
 async function getJson<T>(url: string, timeoutMs = 8000): Promise<T | null> {
   const ctrl = new AbortController();
@@ -281,10 +323,149 @@ async function getJson<T>(url: string, timeoutMs = 8000): Promise<T | null> {
 }
 
 /** DexScreener search by name or ticker — one request, direct from the
- *  browser. No answer means "not found", never a guess. */
+ *  browser — plus the canonical token's own pairs, so the biggest tokens are
+ *  offered on every chain they live on. DexScreener's search answers at most
+ *  30 pairs, and for a name like USDC the canonical pairs never make the
+ *  cut: the picker offered an obscure HyperEVM USDC first and no Ethereum
+ *  USDC at all. CoinGecko names the canonical token and its contract
+ *  address on each chain; DexScreener then reads that address's pairs.
+ *  CoinGecko is keyless and CORS-open; a failure or rate limit falls back
+ *  to DexScreener-only, exactly as before. No answer means "not found",
+ *  never a guess. */
 export async function searchByName(query: string): Promise<SearchRow[]> {
-  const json = await getJson<unknown>(DEX_SEARCH + encodeURIComponent(query));
-  return json == null ? [] : parseSearchRows(json);
+  const [dex, canonical] = await Promise.all([
+    getJson<unknown>(DEX_SEARCH + encodeURIComponent(query)).then((json) =>
+      json == null ? [] : parseSearchRows(json),
+    ),
+    fetchCanonicalRows(query).catch(() => [] as SearchRow[]),
+  ]);
+  return mergeSearchRows(dex, canonical);
+}
+
+/** CoinGecko's platform key for a chain, as DexScreener names it. A chain
+ *  missing here still works through DexScreener search — it only misses the
+ *  canonical shortcut. */
+export const COINGECKO_CHAIN: Record<string, string> = {
+  ethereum: 'ethereum',
+  'binance-smart-chain': 'bsc',
+  base: 'base',
+  'arbitrum-one': 'arbitrum',
+  'polygon-pos': 'polygon',
+  'optimistic-ethereum': 'optimism',
+  avalanche: 'avalanche',
+  fantom: 'fantom',
+  sonic: 'sonic',
+  solana: 'solana',
+  cronos: 'cronos',
+  'gnosis-chain': 'gnosis',
+  celo: 'celo',
+  moonbeam: 'moonbeam',
+  linea: 'linea',
+  scroll: 'scroll',
+  'zksync-era': 'zksync',
+  blast: 'blast',
+  mode: 'mode',
+  'sei-v2': 'sei',
+  berachain: 'berachain',
+  unichain: 'unichain',
+  'world-chain': 'worldchain',
+  hyperevm: 'hyperevm',
+  ink: 'ink',
+  soneium: 'soneium',
+  'manta-pacific': 'manta',
+  'opbnb-chain': 'opbnb',
+  taiko: 'taiko',
+  zora: 'zora',
+};
+
+/** The CoinGecko coin id for this query, or null. Only an exact ticker or
+ *  exact name match counts, and among those the best-ranked coin wins — so
+ *  "USDC" finds usd-coin, not a vault or a copycat that happens to share
+ *  the letters. Pure. */
+export function parseCoinSearch(json: unknown, query: string): string | null {
+  if (json == null || typeof json !== 'object') return null;
+  const coins = (json as { coins?: unknown }).coins;
+  if (!Array.isArray(coins)) return null;
+  const q = query.trim().toLowerCase();
+  let best: { id: string; rank: number } | null = null;
+  for (const entry of coins) {
+    if (entry == null || typeof entry !== 'object') continue;
+    const coin = entry as Record<string, unknown>;
+    const id = typeof coin.id === 'string' ? coin.id : null;
+    if (id == null) continue;
+    const symbol = typeof coin.symbol === 'string' ? coin.symbol.toLowerCase() : '';
+    const name = typeof coin.name === 'string' ? coin.name.toLowerCase() : '';
+    if (symbol !== q && name !== q) continue;
+    const rank =
+      typeof coin.market_cap_rank === 'number' && Number.isFinite(coin.market_cap_rank)
+        ? coin.market_cap_rank
+        : Number.MAX_SAFE_INTEGER;
+    if (best == null || rank < best.rank) best = { id, rank };
+  }
+  return best?.id ?? null;
+}
+
+/** The canonical contract addresses for one CoinGecko coin, one per chain.
+ *  Only real addresses count — an EVM address is 0x plus 40 hex digits, a
+ *  Solana address is base58 — so a Sui move address or a Hedera account id
+ *  is skipped instead of being checked as if it were a token. Pure. */
+export function parseCoinPlatforms(json: unknown): { chain: string; address: string }[] {
+  if (json == null || typeof json !== 'object') return [];
+  const platforms = (json as { platforms?: unknown }).platforms;
+  if (platforms == null || typeof platforms !== 'object') return [];
+  const out: { chain: string; address: string }[] = [];
+  for (const [key, value] of Object.entries(platforms as Record<string, unknown>)) {
+    const chain = COINGECKO_CHAIN[key];
+    if (chain == null || typeof value !== 'string') continue;
+    const address = value.trim();
+    if (/^0x[0-9a-fA-F]{40}$/.test(address)) {
+      out.push({ chain, address: address.toLowerCase() });
+    } else if (chain === 'solana' && isBase58Pubkey(address)) {
+      out.push({ chain, address });
+    }
+  }
+  return out;
+}
+
+/** DexScreener pairs for the canonical token on every chain it lives on.
+ *  Scored chains first, then the rest, at most eight addresses — a name
+ *  search must not turn into a request storm. One bad address never fails
+ *  the rest. */
+export async function fetchCanonicalRows(query: string): Promise<SearchRow[]> {
+  const search = await getJson<unknown>(COINGECKO_SEARCH + encodeURIComponent(query));
+  const id = parseCoinSearch(search, query);
+  if (id == null) return [];
+  const detail = await getJson<unknown>(
+    `${COINGECKO_COIN}${encodeURIComponent(id)}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false`,
+  );
+  const platforms = parseCoinPlatforms(detail);
+  if (platforms.length === 0) return [];
+  const scoredFirst = (p: { chain: string }): number => (isScoredChain(p.chain) || p.chain === 'solana' ? 0 : 1);
+  platforms.sort((a, b) => scoredFirst(a) - scoredFirst(b));
+  const rows: SearchRow[] = [];
+  for (const platform of platforms.slice(0, 8)) {
+    try {
+      rows.push(...(await fetchPairs(platform.address)));
+    } catch {
+      // One chain's pairs failing must not lose the others.
+    }
+  }
+  return rows;
+}
+
+/** Fold two row lists into one. The same token on the same chain is offered
+ *  once, keeping the deeper pair's row — so a canonical address never
+ *  duplicates the search's own hit for it. Pure. */
+export function mergeSearchRows(dexRows: SearchRow[], canonicalRows: SearchRow[]): SearchRow[] {
+  const byKey = new Map<string, SearchRow>();
+  for (const row of [...dexRows, ...canonicalRows]) {
+    const key = `${tokenKey(row.address)}|${row.chain.toLowerCase()}`;
+    const seen = byKey.get(key);
+    if (seen == null || (row.liquidityUsd ?? 0) > (seen.liquidityUsd ?? 0)) {
+      byKey.set(key, row);
+    }
+  }
+  return [...byKey.values()];
 }
 
 async function fetchPairs(address: string): Promise<SearchRow[]> {
@@ -339,13 +520,42 @@ export async function fetchHoneypotFacts(
   return parseHoneypot(json);
 }
 
+/** GoPlus's answer for one address on one chain. */
+export async function fetchGoPlusFacts(
+  address: string,
+  chain: string,
+): Promise<HoneypotFacts | null> {
+  const id = EVM_CHAINS[chain.toLowerCase()]?.id;
+  if (id == null) return null;
+  const json = await getJson<unknown>(
+    `${GOPLUS}${id}?contract_addresses=${encodeURIComponent(address)}`,
+  );
+  return parseGoPlus(json, address);
+}
+
+/** The honeypot facts for one address on one chain, from whichever source
+ *  reads that chain. honeypot.is answers 400 "Invalid chain" for Polygon,
+ *  Optimism, Arbitrum, Avalanche, Fantom and Sonic, and GoPlus returns an
+ *  empty result for Base — so each chain goes to the source verified live
+ *  for it, and a chain with no source returns null. */
+export async function fetchEvmFacts(
+  address: string,
+  chain: string,
+): Promise<HoneypotFacts | null> {
+  const source = EVM_CHAINS[chain.toLowerCase()]?.source;
+  if (source == null) return null;
+  return source === 'honeypot'
+    ? fetchHoneypotFacts(address, chain)
+    : fetchGoPlusFacts(address, chain);
+}
+
 /** Check one EVM token. An unsupported chain, or an unanswered honeypot test,
  *  gives the market basics and an honest note — never a made-up score. */
 export async function checkEvm(address: string, chain: string): Promise<EvmResult> {
   const key = chain.toLowerCase();
   const [market, facts] = await Promise.all([
     fetchEvmMarket(address, key),
-    fetchHoneypotFacts(address, key),
+    fetchEvmFacts(address, key),
   ]);
   if (!isScoredChain(key) || facts == null) {
     return {

@@ -14,13 +14,29 @@
 import { isBase58Pubkey } from './mintinput';
 
 /** The chains the SCORED quick check can read, by DexScreener's chain id.
- *  These four ids are the ones verified live against honeypot.is — a chain
- *  id is never guessed, because the wrong id would read another chain. */
-export const EVM_CHAINS: Record<string, { id: number; label: string }> = {
-  ethereum: { id: 1, label: 'Ethereum' },
-  bsc: { id: 56, label: 'BSC' },
-  base: { id: 8453, label: 'Base' },
-  arbitrum: { id: 42161, label: 'Arbitrum' },
+ *  Each chain names its facts source, verified live against that source —
+ *  a chain id is never guessed, because the wrong id would read another
+ *  chain.
+ *
+ *  honeypot.is reads Ethereum, BSC and Base. It answers 400 "Invalid chain"
+ *  for Polygon, Optimism, Arbitrum, Avalanche, Fantom and Sonic, so those
+ *  go through GoPlus token_security instead (keyless, CORS-open, verified
+ *  live). A GoPlus record with no honeypot verdict is unreadable, never
+ *  clean — see parseGoPlus. Base is covered by honeypot.is; GoPlus returns
+ *  an empty result for it. */
+export const EVM_CHAINS: Record<
+  string,
+  { id: number; label: string; source: 'honeypot' | 'goplus' }
+> = {
+  ethereum: { id: 1, label: 'Ethereum', source: 'honeypot' },
+  bsc: { id: 56, label: 'BSC', source: 'honeypot' },
+  base: { id: 8453, label: 'Base', source: 'honeypot' },
+  polygon: { id: 137, label: 'Polygon', source: 'goplus' },
+  optimism: { id: 10, label: 'Optimism', source: 'goplus' },
+  arbitrum: { id: 42161, label: 'Arbitrum', source: 'goplus' },
+  avalanche: { id: 43114, label: 'Avalanche', source: 'goplus' },
+  fantom: { id: 250, label: 'Fantom', source: 'goplus' },
+  sonic: { id: 146, label: 'Sonic', source: 'goplus' },
 };
 
 /** Readable names for the chains DexScreener reports. Labels only: a chain

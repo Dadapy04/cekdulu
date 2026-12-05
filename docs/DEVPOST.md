@@ -207,13 +207,15 @@ for a third party to move your tokens.
   a recent check, and replaced by the next real check. The demo therefore works
   with no network, and its figures are the model's own (score = the sum of its
   parts, verdict = the band of that score) rather than invented numbers.
-- **The EVM check is narrower, and says so.** Ethereum, BSC, Base and Arbitrum
-  tokens get a quick check — honeypot, buy and sell tax, liquidity — from
-  honeypot.is and DexScreener, both keyless and CORS-open. Every card says that
-  the Solana-style checks (mint and freeze authority, holder distribution) do not
-  apply, a fact it could not read deducts nothing, and an unsupported chain shows
-  the market basics with "full risk check is not available" instead of a score.
-  Nothing here is ever made up to look as deep as the Solana check.
+- **The EVM check is narrower, and says so.** Ethereum, BSC, Base, Polygon,
+  Optimism, Arbitrum, Avalanche, Fantom and Sonic tokens get a quick check —
+  honeypot, buy and sell tax, liquidity — from honeypot.is (Ethereum, BSC,
+  Base) and GoPlus (the rest), plus DexScreener, all keyless and CORS-open.
+  Every card says that the Solana-style checks (mint and freeze authority,
+  holder distribution) do not apply, a fact it could not read deducts
+  nothing, and an unsupported chain shows the market basics with "full risk
+  check is not available" instead of a score. Nothing here is ever made up
+  to look as deep as the Solana check.
 
 ## How we built it
 

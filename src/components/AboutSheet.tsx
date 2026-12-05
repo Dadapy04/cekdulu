@@ -109,11 +109,13 @@ export default function AboutSheet({
             accounts.
           </li>
           <li>
-            <strong>EVM tokens — quick.</strong> Ethereum, BSC, Base and Arbitrum get a
-            scored honeypot check: can you sell, what taxes are taken, can transfers
-            be paused, is the contract open source, and how deep is the liquidity. On
-            any other chain you see the market basics only — price, liquidity, volume,
-            pair age — with the limit said on screen.
+            <strong>EVM tokens — quick.</strong> Ethereum, BSC, Base, Polygon,
+            Optimism, Arbitrum, Avalanche, Fantom and Sonic get a scored
+            honeypot check: can you sell, what taxes are taken, can transfers
+            be paused, is the contract open source, and how deep is the
+            liquidity. On any other chain you see the market basics only —
+            price, liquidity, volume, pair age — with the limit said on
+            screen.
           </li>
           <li>
             <strong>Links — address plus redirects.</strong> Lookalike and punycode
