@@ -153,10 +153,16 @@ export function marketFromPairs(
   if (own.length === 0) return null;
   own.sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
   const best = own[0];
+  // The price is the base token's price, so a quote-side deepest pair has
+  // none: USDT's deepest Ethereum pair is USDS/USDT, with USDT on the quote
+  // side, and its card read "Price —" for a $1 stablecoin. The price then
+  // comes from the deepest pair where the token is the base; liquidity and
+  // volume stay the deepest pair's. Null only when no pair prices it.
+  const priced = best.priceUsd != null ? best : own.find((row) => row.priceUsd != null);
   return {
     liquidityUsd: best.liquidityUsd,
     volume24hUsd: best.volume24hUsd,
-    priceUsd: best.priceUsd,
+    priceUsd: priced?.priceUsd ?? null,
     pairAgeDays:
       best.pairCreatedAt != null
         ? Math.max(0, (now - best.pairCreatedAt) / 86_400_000)
@@ -323,6 +329,21 @@ async function getJson<T>(url: string, timeoutMs = 8000): Promise<T | null> {
   }
 }
 
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/** One retry after a short pause, for the CoinGecko calls only: the free
+ *  tier rate-limits bursts, and a name search fires two of its calls at
+ *  once — a rapid run lost USDT's canonical rows to a 429 while USDC's
+ *  went through. A second failure still falls back to DexScreener-only,
+ *  exactly as before. */
+async function getJsonRetry<T>(url: string): Promise<T | null> {
+  const first = await getJson<T>(url);
+  if (first != null) return first;
+  await sleep(1500);
+  return getJson<T>(url);
+}
+
 /** DexScreener search by name or ticker — one request, direct from the
  *  browser — plus the canonical token's own pairs, so the biggest tokens are
  *  offered on every chain they live on. DexScreener's search answers at most
@@ -437,10 +458,10 @@ export function parseCoinPlatforms(json: unknown): { chain: string; address: str
  *  USDT on Ethereum answered with 30 PulseChain pairs and $3.6K of volume,
  *  so the real token vanished from the picker. */
 export async function fetchCanonicalRows(query: string): Promise<SearchRow[]> {
-  const search = await getJson<unknown>(COINGECKO_SEARCH + encodeURIComponent(query));
+  const search = await getJsonRetry<unknown>(COINGECKO_SEARCH + encodeURIComponent(query));
   const id = parseCoinSearch(search, query);
   if (id == null) return [];
-  const detail = await getJson<unknown>(
+  const detail = await getJsonRetry<unknown>(
     `${COINGECKO_COIN}${encodeURIComponent(id)}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false`,
   );
   const platforms = parseCoinPlatforms(detail);

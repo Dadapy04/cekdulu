@@ -1834,6 +1834,23 @@ const otherChain = marketFromPairs(parsedRows, evmAddress, 'arbitrum');
 check('another chain\'s pair is not this token\'s market', otherChain === null);
 const ethMarket = marketFromPairs(parsedRows, evmAddress, 'ethereum');
 check('market data comes off the right chain', ethMarket?.liquidityUsd === 5_000_000, JSON.stringify(ethMarket));
+// USDT on Ethereum: the deepest pair is USDS/USDT, with USDT on the quote
+// side, so that pair carries no price for USDT — the card read "Price —"
+// for a $1 stablecoin. The price then comes from the deepest pair where
+// the token is the base; liquidity and volume stay the deepest pair's.
+const quoteSideMarket = marketFromPairs(
+  [
+    { chain: 'ethereum', address: evmAddress, liquidityUsd: 50_000_000, volume24hUsd: 649_000_000, priceUsd: null, pairCreatedAt: null } as unknown as SearchRow,
+    { chain: 'ethereum', address: evmAddress, liquidityUsd: 1_200, volume24hUsd: 6_500, priceUsd: 1, pairCreatedAt: null } as unknown as SearchRow,
+  ],
+  evmAddress,
+  'ethereum',
+);
+check(
+  'the price comes from the deepest priced pair when the deepest pair has none',
+  quoteSideMarket?.priceUsd === 1 && quoteSideMarket?.liquidityUsd === 50_000_000,
+  JSON.stringify(quoteSideMarket),
+);
 check('an EVM chain has a display label', EVM_CHAINS['bsc']?.id === 56 && EVM_CHAINS['arbitrum']?.label === 'Arbitrum');
 
 // ---------- Recent-check store (no storage available under Node) ----------
