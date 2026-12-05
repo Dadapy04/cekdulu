@@ -80,6 +80,7 @@ import {
 import {
   marketFromPairs,
   mergeSearchRows,
+  parseChainPairs,
   parseCoinPlatforms,
   parseCoinSearch,
   parseGoPlus,
@@ -2015,6 +2016,103 @@ check(
   mergedRows.length === 2 && mergedRows.some((r) => r.chain === 'ethereum'),
   JSON.stringify(mergedRows.map((r) => r.chain)),
 );
+check(
+  'a canonical row wins the fold even when the search row is deeper',
+  mergeSearchRows(
+    [{ chain: 'ethereum', address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', liquidityUsd: 200_000_000 } as unknown as SearchRow],
+    [{ chain: 'ethereum', address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', liquidityUsd: 100_000_000, canonical: true } as unknown as SearchRow],
+  )[0]?.canonical === true,
+  'canonical flag lost in the merge',
+);
+check(
+  'a deeper non-canonical row still wins over a shallower one',
+  mergeSearchRows(
+    [{ chain: 'base', address: '0xaaaa', liquidityUsd: 100 } as unknown as SearchRow],
+    [{ chain: 'base', address: '0xaaaa', liquidityUsd: 50 } as unknown as SearchRow],
+  )[0]?.liquidityUsd === 100,
+  'liquidity tie-break lost',
+);
+
+// ---------- Chain-scoped pairs ----------
+//
+// DexScreener's address endpoint returns one chain's pairs only, and for an
+// address that also exists on a fork it returns the fork's: USDT on Ethereum
+// answered with 30 PulseChain pairs, so the real token vanished from the
+// picker and an address check resolved to "pulsechain" with no score. The
+// chain-scoped endpoint is read instead, and a pair can name the token on
+// either side — the price is the base token's, so it is kept only on the
+// base side.
+
+const chainPairsJson = [
+  {
+    chainId: 'ethereum',
+    dexId: 'uniswap',
+    pairAddress: 'pair-base',
+    priceUsd: '1.00',
+    baseToken: { address: '0xdac17f958d2ee523a2206206994597c13d831ec7', symbol: 'USDT', name: 'Tether USD' },
+    quoteToken: { address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', name: 'Wrapped Ether' },
+    liquidity: { usd: 50_000_000 },
+    volume: { h24: 657_000_000 },
+    pairCreatedAt: 1_600_000_000_000,
+  },
+  {
+    chainId: 'ethereum',
+    dexId: 'uniswap',
+    pairAddress: 'pair-quote',
+    priceUsd: '3000.00',
+    baseToken: { address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', name: 'Wrapped Ether' },
+    quoteToken: { address: '0xdac17f958d2ee523a2206206994597c13d831ec7', symbol: 'USDT', name: 'Tether USD' },
+    liquidity: { usd: 40_000_000 },
+    volume: { h24: 100_000_000 },
+    pairCreatedAt: 1_600_000_000_000,
+  },
+  {
+    chainId: 'ethereum',
+    dexId: 'uniswap',
+    pairAddress: 'pair-other',
+    priceUsd: '2.00',
+    baseToken: { address: '0x1111111111111111111111111111111111111111', symbol: 'OTHER', name: 'Other' },
+    quoteToken: { address: '0x2222222222222222222222222222222222222222', symbol: 'ELSE', name: 'Else' },
+    liquidity: { usd: 9_999_999 },
+    volume: { h24: 9_999_999 },
+    pairCreatedAt: 1_600_000_000_000,
+  },
+  {
+    chainId: 'pulsechain',
+    dexId: 'pulsex',
+    pairAddress: 'pair-fork',
+    priceUsd: '1.00',
+    baseToken: { address: '0xdac17f958d2ee523a2206206994597c13d831ec7', symbol: 'USDT', name: 'Tether USD' },
+    quoteToken: { address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', name: 'Wrapped Ether' },
+    liquidity: { usd: 12_000 },
+    volume: { h24: 1_000 },
+    pairCreatedAt: 1_600_000_000_000,
+  },
+];
+const chainPairs = parseChainPairs(chainPairsJson, '0xdac17f958d2ee523a2206206994597c13d831ec7', 'ethereum');
+check(
+  'chain-scoped pairs keep the token on both sides of a pair',
+  chainPairs.length === 2 &&
+    chainPairs.some((r) => r.pairAddress === 'pair-base') &&
+    chainPairs.some((r) => r.pairAddress === 'pair-quote'),
+  JSON.stringify(chainPairs.map((r) => r.pairAddress)),
+);
+check(
+  'a pair naming neither side, or on another chain, is dropped',
+  !chainPairs.some((r) => r.pairAddress === 'pair-other' || r.pairAddress === 'pair-fork'),
+  JSON.stringify(chainPairs.map((r) => r.pairAddress)),
+);
+check(
+  'the price is kept on the base side and never on the quote side',
+  chainPairs.find((r) => r.pairAddress === 'pair-base')?.priceUsd === 1 &&
+    chainPairs.find((r) => r.pairAddress === 'pair-quote')?.priceUsd === null,
+  JSON.stringify(chainPairs.map((r) => [r.pairAddress, r.priceUsd])),
+);
+check(
+  'a non-array answer reads as no pairs',
+  parseChainPairs(null, '0xabc', 'ethereum').length === 0 &&
+    parseChainPairs({ pairs: 'nope' }, '0xabc', 'ethereum').length === 0,
+);
 
 // ---------- Link text lures ----------
 
@@ -2105,6 +2203,37 @@ check(
   'trading volume outranks a bigger pool number',
   liveCase[0]?.address === 'RealBonk',
   JSON.stringify(liveCase.map((row) => [row.address, row.liquidityUsd, row.volume24hUsd])),
+);
+// The live failure after the first EVM fix: typing "USDC" offered an
+// obscure HyperEVM USDC first, because its $187M of 24h volume beat the
+// Ethereum USDC's $131M. CoinGecko names the canonical token, so inside
+// one tier the registry answer outranks a search hit's volume.
+const usdcCanonical = rankMatches(
+  [
+    { ...pairRow('0xb883', 'hyperevm', 12_800_000), symbol: 'USDC', name: 'USDC', volume24hUsd: 187_000_000 },
+    { ...pairRow('0xA0b8', 'ethereum', 36_190_000), symbol: 'USDC', name: 'USD Coin', volume24hUsd: 131_770_000, canonical: true },
+    { ...pairRow('0xaf88', 'arbitrum', 16_740_000), symbol: 'USDC', name: 'USD Coin', volume24hUsd: 130_830_000, canonical: true },
+  ],
+  'USDC',
+);
+check(
+  'the canonical token outranks a higher-volume search hit',
+  usdcCanonical[0]?.address === '0xA0b8' && usdcCanonical[1]?.address === '0xaf88',
+  JSON.stringify(usdcCanonical.map((row) => [row.address, row.volume24hUsd])),
+);
+check(
+  'volume still orders the canonical rows among themselves',
+  usdcCanonical[0]?.volume24hUsd === 131_770_000,
+  String(usdcCanonical[0]?.volume24hUsd),
+);
+const canonicalFold = aggregateByToken([
+  { ...pairRow('0xA0b8', 'ethereum', 100), canonical: true },
+  { ...pairRow('0xA0b8', 'ethereum', 50) },
+]);
+check(
+  'folding keeps the canonical flag',
+  canonicalFold.length === 1 && canonicalFold[0]?.canonical === true,
+  JSON.stringify({ rows: canonicalFold.length, canonical: canonicalFold[0]?.canonical }),
 );
 check(
   'the picker can show how old each match is',

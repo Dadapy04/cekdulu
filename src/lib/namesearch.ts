@@ -178,6 +178,11 @@ export interface SearchRow {
   marketCapUsd: number | null;
   pairCreatedAt: number | null;
   pairAddress: string;
+  /** Set by the CoinGecko canonical lookup: this row is the contract
+   *  address the canonical registry names for the token, not a search hit.
+   *  The registry is the direct answer to "which token do people mean",
+   *  so it outranks a search hit's volume. */
+  canonical?: boolean;
   /** Set by aggregateByToken: the earliest pair the token has, and how many
    *  pairs answered. A copycat is new and trades on one pair; the token people
    *  mean is old and everywhere. */
@@ -258,6 +263,7 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
       volume24hUsd: add(seen.volume24hUsd, row.volume24hUsd),
       oldestPairAt: earliest(seen.oldestPairAt, row.pairCreatedAt),
       pairCount: (seen.pairCount ?? 1) + 1,
+      canonical: seen.canonical === true || row.canonical === true,
     });
   }
   return [...byKey.values()];
@@ -305,8 +311,12 @@ export interface RankedMatch extends SearchRow {
 }
 
 /** Rank matches: exact ticker first, then exact name, then a name that really
- *  contains the query, then everything else — total liquidity breaks a tie.
- *  The same token is offered once, with its pairs folded together. Pure. */
+ *  contains the query, then everything else — and inside a tier, the token
+ *  the canonical registry names first. Volume alone let an obscure chain's
+ *  USDC outrank the Ethereum one people mean ($187M of HyperEVM volume
+ *  against $131M), so the registry answer breaks the tie before volume
+ *  does; volume and age still order the rest. The same token is offered
+ *  once, with its pairs folded together. Pure. */
 export function rankMatches(rows: SearchRow[], query: string): RankedMatch[] {
   const q = query.trim().toLowerCase();
   const ranked: RankedMatch[] = [];
@@ -329,9 +339,11 @@ export function rankMatches(rows: SearchRow[], query: string): RankedMatch[] {
   // token "the one people mean"; age breaks the remaining ties, because a
   // copycat is by definition new.
   const age = (row: RankedMatch): number => row.oldestPairAt ?? Number.MAX_SAFE_INTEGER;
+  const canonical = (row: RankedMatch): number => (row.canonical === true ? 0 : 1);
   return ranked.sort(
     (a, b) =>
       a.tier - b.tier ||
+      canonical(a) - canonical(b) ||
       (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0) ||
       age(a) - age(b) ||
       (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0),

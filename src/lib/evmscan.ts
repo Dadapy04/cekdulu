@@ -300,6 +300,7 @@ export function evmUnavailableNote(chain: string): string {
 
 const DEX_SEARCH = 'https://api.dexscreener.com/latest/dex/search?q=';
 const DEX_PAIRS = 'https://api.dexscreener.com/latest/dex/tokens/';
+const DEX_CHAIN_PAIRS = 'https://api.dexscreener.com/token-pairs/v1/';
 const HONEYPOT = 'https://api.honeypot.is/v2/IsHoneypot';
 const GOPLUS = 'https://api.gopluslabs.io/api/v1/token_security/';
 const COINGECKO_SEARCH = 'https://api.coingecko.com/api/v3/search?query=';
@@ -430,7 +431,11 @@ export function parseCoinPlatforms(json: unknown): { chain: string; address: str
 /** DexScreener pairs for the canonical token on every chain it lives on.
  *  Scored chains first, then the rest, at most eight addresses — a name
  *  search must not turn into a request storm. One bad address never fails
- *  the rest. */
+ *  the rest. The pairs come from the chain-scoped endpoint, not the
+ *  address endpoint: the address endpoint returns one chain's pairs only,
+ *  and for an address that also exists on a fork it returns the fork's —
+ *  USDT on Ethereum answered with 30 PulseChain pairs and $3.6K of volume,
+ *  so the real token vanished from the picker. */
 export async function fetchCanonicalRows(query: string): Promise<SearchRow[]> {
   const search = await getJson<unknown>(COINGECKO_SEARCH + encodeURIComponent(query));
   const id = parseCoinSearch(search, query);
@@ -445,7 +450,9 @@ export async function fetchCanonicalRows(query: string): Promise<SearchRow[]> {
   const rows: SearchRow[] = [];
   for (const platform of platforms.slice(0, 8)) {
     try {
-      rows.push(...(await fetchPairs(platform.address)));
+      const chainRows = await fetchChainPairs(platform.address, platform.chain);
+      for (const row of chainRows) row.canonical = true;
+      rows.push(...chainRows);
     } catch {
       // One chain's pairs failing must not lose the others.
     }
@@ -455,17 +462,88 @@ export async function fetchCanonicalRows(query: string): Promise<SearchRow[]> {
 
 /** Fold two row lists into one. The same token on the same chain is offered
  *  once, keeping the deeper pair's row — so a canonical address never
- *  duplicates the search's own hit for it. Pure. */
+ *  duplicates the search's own hit for it. A canonical row wins the fold
+ *  even when the search's row for the same token is deeper: the registry
+ *  names the token, the search only found a pair. Pure. */
 export function mergeSearchRows(dexRows: SearchRow[], canonicalRows: SearchRow[]): SearchRow[] {
   const byKey = new Map<string, SearchRow>();
   for (const row of [...dexRows, ...canonicalRows]) {
     const key = `${tokenKey(row.address)}|${row.chain.toLowerCase()}`;
     const seen = byKey.get(key);
-    if (seen == null || (row.liquidityUsd ?? 0) > (seen.liquidityUsd ?? 0)) {
+    if (seen == null) {
       byKey.set(key, row);
+      continue;
     }
+    if (row.canonical === true && seen.canonical !== true) {
+      byKey.set(key, row);
+      continue;
+    }
+    if (seen.canonical === true && row.canonical !== true) continue;
+    if ((row.liquidityUsd ?? 0) > (seen.liquidityUsd ?? 0)) byKey.set(key, row);
   }
   return [...byKey.values()];
+}
+
+/** Read DexScreener's chain-scoped pairs answer for one token on one chain.
+ *  The endpoint returns a bare array, and the token can sit on either side
+ *  of a pair — the row takes the side whose address is the one asked for.
+ *  The price is kept only when that side is the base, because priceUsd is
+ *  always the base token's price; a quote-side pair's price would be the
+ *  other token's. A pair naming neither side, or on another chain, is
+ *  dropped instead of being attributed to the wrong token. Pure. */
+export function parseChainPairs(json: unknown, address: string, chain: string): SearchRow[] {
+  const raw = Array.isArray(json) ? json : (json as { pairs?: unknown } | null)?.pairs;
+  if (!Array.isArray(raw)) return [];
+  const out: SearchRow[] = [];
+  for (const entry of raw) {
+    if (entry == null || typeof entry !== 'object') continue;
+    const pair = entry as Record<string, unknown>;
+    const pairChain = typeof pair.chainId === 'string' ? pair.chainId : null;
+    if (pairChain == null || pairChain.toLowerCase() !== chain.toLowerCase()) continue;
+    const base = pair.baseToken as { address?: unknown; symbol?: unknown; name?: unknown } | undefined;
+    const quote = pair.quoteToken as { address?: unknown; symbol?: unknown; name?: unknown } | undefined;
+    const baseAddress = typeof base?.address === 'string' ? base.address : null;
+    const quoteAddress = typeof quote?.address === 'string' ? quote.address : null;
+    const isBase = baseAddress != null && sameAddress(baseAddress, address);
+    const isQuote = !isBase && quoteAddress != null && sameAddress(quoteAddress, address);
+    if (!isBase && !isQuote) continue;
+    const side = isBase ? base : quote;
+    const liquidity = (pair.liquidity as { usd?: unknown } | undefined)?.usd;
+    const volume = (pair.volume as { h24?: unknown } | undefined)?.h24;
+    out.push({
+      chain: pairChain,
+      chainLabel: chainLabel(pairChain),
+      dexId: typeof pair.dexId === 'string' ? pair.dexId : '',
+      address: typeof side?.address === 'string' ? side.address : address,
+      symbol: typeof side?.symbol === 'string' ? side.symbol : '???',
+      name: typeof side?.name === 'string' ? side.name : 'Unknown',
+      liquidityUsd: num(liquidity),
+      volume24hUsd: num(volume),
+      priceUsd: isBase ? num(pair.priceUsd) : null,
+      marketCapUsd: isBase ? (num(pair.marketCap) ?? num(pair.fdv)) : null,
+      pairCreatedAt: num(pair.pairCreatedAt),
+      pairAddress: typeof pair.pairAddress === 'string' ? pair.pairAddress : '',
+    });
+  }
+  return out;
+}
+
+async function fetchChainPairs(address: string, chain: string): Promise<SearchRow[]> {
+  const json = await getJson<unknown>(`${DEX_CHAIN_PAIRS}${chain.toLowerCase()}/${address}`);
+  return json == null ? [] : parseChainPairs(json, address, chain);
+}
+
+/** Pairs for this address on every scored chain, probed in parallel. The
+ *  address endpoint cannot be trusted to say which chain a token is really
+ *  on — see resolveEvmChain — so a fork-ambiguous address is settled here,
+ *  one request per chain. */
+async function fetchScoredChainPairs(address: string): Promise<SearchRow[]> {
+  const all = await Promise.all(
+    Object.keys(EVM_CHAINS).map((chain) =>
+      fetchChainPairs(address, chain).catch(() => [] as SearchRow[]),
+    ),
+  );
+  return all.flat();
 }
 
 async function fetchPairs(address: string): Promise<SearchRow[]> {
@@ -494,16 +572,34 @@ export function chainIsScored(chain: string): boolean {
 }
 
 /** The supported chain with the deepest market for this EVM address, or null
- *  when DexScreener has no pair for it on any chain. */
+ *  when DexScreener has no pair for it on any chain. The address endpoint
+ *  is trusted only when it answers a scored chain: for an address that also
+ *  exists on a fork it returns the fork's pairs — USDT on Ethereum answered
+ *  with 30 PulseChain pairs, which resolved to "pulsechain" and no score.
+ *  An unscored answer is therefore re-checked against the scored chains'
+ *  own endpoints before it is believed, and a token on no scored chain
+ *  keeps the address endpoint's answer, so its market basics survive. */
 export async function resolveEvmChain(address: string): Promise<string | null> {
-  return bestChainForAddress(await fetchPairs(address), address);
+  const direct = bestChainForAddress(await fetchPairs(address), address);
+  if (direct != null && isScoredChain(direct)) return direct;
+  const fromScored = bestChainForAddress(await fetchScoredChainPairs(address), address);
+  if (fromScored != null) return fromScored;
+  return direct;
 }
 
-/** Market data for one token on one EVM chain. */
+/** Market data for one token on one EVM chain. The chain-scoped endpoint is
+ *  read first, because the address endpoint can answer with another chain's
+ *  pairs for the same address (USDT on Ethereum answered PulseChain) and
+ *  marketFromPairs would then find nothing on the resolved chain. The
+ *  address endpoint stays as the fallback, so a chain the scoped endpoint
+ *  does not know still answers. */
 export async function fetchEvmMarket(
   address: string,
   chain: string,
 ): Promise<EvmMarket | null> {
+  const scoped = await fetchChainPairs(address, chain).catch(() => [] as SearchRow[]);
+  const fromScoped = marketFromPairs(scoped, address, chain);
+  if (fromScoped != null) return fromScoped;
   return marketFromPairs(await fetchPairs(address), address, chain);
 }
 
