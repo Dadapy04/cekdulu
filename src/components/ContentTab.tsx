@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { buildShortsScript, type ScriptInput, type ShortsScript } from '../lib/scriptgen';
 import { copyText } from '../lib/clipboard';
 import type { LastCheck } from '../App';
+import { useLang } from '../lib/language';
 
 function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
   if (check.kind === 'token') {
@@ -32,6 +33,7 @@ function summaryOf(check: LastCheck): { input: ScriptInput; label: string } {
 }
 
 export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null }) {
+  const { s } = useLang();
   const [generated, setGenerated] = useState<ShortsScript | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [manualTopic, setManualTopic] = useState('');
@@ -82,42 +84,37 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
   return (
     <div>
       <div className="card">
-        <h2>Make Content</h2>
-        <p className="hint">
-          One tap turns the check above into a Shorts script — hook in the first sentence,
-          80–95 words, ending that loops back to the hook — plus hashtags that fit the context.
-        </p>
+        <h2>{s.contentTitle}</h2>
+        <p className="hint">{s.contentHint}</p>
 
         {useCheck && fromCheck != null ? (
           <>
             <p style={{ margin: '0 0 4px' }}>
-              <strong>Source material:</strong> {fromCheck.label}
+              <strong>{s.contentSource}</strong> {fromCheck.label}
             </p>
             <button className="btn" onClick={() => generate(fromCheck.input)}>
-              Create Script from Check Result
+              {s.contentCreateFromCheck}
             </button>
             <button className="btn secondary" onClick={() => setManualOpen(true)}>
-              Write about something else
+              {s.contentWriteElse}
             </button>
           </>
         ) : (
           <>
             <p className="hint">
-              {fromCheck != null
-                ? 'Manual mode — write a script about any topic.'
-                : 'No check result yet — fill in manually below, or check a token/link first.'}
+              {fromCheck != null ? s.contentManualHint : s.contentNoCheckHint}
             </p>
-            <label htmlFor="manual-topic">Topic</label>
+            <label htmlFor="manual-topic">{s.contentTopicLabel}</label>
             <input
               id="manual-topic"
               type="text"
               value={manualTopic}
               onChange={(e) => setManualTopic(e.target.value)}
-              placeholder="Example: BONK, or a fake airdrop scam link"
+              placeholder={s.contentTopicPlaceholder}
             />
             <div className="btn-row">
               <div style={{ flex: 1 }}>
-                <label htmlFor="manual-kind">Type</label>
+                <label htmlFor="manual-kind">{s.contentTypeLabel}</label>
                 <select
                   id="manual-kind"
                   value={manualKind}
@@ -128,7 +125,7 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                 </select>
               </div>
               <div style={{ flex: 1 }}>
-                <label htmlFor="manual-verdict">Verdict</label>
+                <label htmlFor="manual-verdict">{s.contentVerdictLabel}</label>
                 <select
                   id="manual-verdict"
                   value={manualVerdict}
@@ -152,11 +149,11 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
                 })
               }
             >
-              Create Script
+              {s.contentCreate}
             </button>
             {fromCheck != null && (
               <button className="btn secondary" onClick={() => setManualOpen(false)}>
-                Use the last check instead
+                {s.contentUseLastCheck}
               </button>
             )}
           </>
@@ -166,13 +163,13 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
       {generated != null && (
         <div className="card" aria-live="polite" ref={scriptRef}>
           <h2>
-            Shorts Script{' '}
+            {s.contentScriptTitle}{' '}
             <span className={`badge ${inBand ? 'safe' : 'caution'}`}>
-              {generated.wordCount} words{inBand ? ' — in range (80–95)' : ' — outside 80–95'}
+              {s.contentWordCount(generated.wordCount, inBand)}
             </span>
           </h2>
           <div className="script-box">{generated.script}</div>
-          <h3>Hashtags</h3>
+          <h3>{s.contentHashtags}</h3>
           <div className="chips">
             {generated.hashtags.map((t) => (
               <span className="chip" key={t}>
@@ -182,16 +179,16 @@ export default function ContentTab({ lastCheck }: { lastCheck: LastCheck | null 
           </div>
           <div className="btn-row">
             <button className="btn secondary" onClick={() => void copy('script')}>
-              Copy Script
+              {s.contentCopyScript}
             </button>
             <button className="btn secondary" onClick={() => void copy('tags')}>
-              Copy Hashtags
+              {s.contentCopyTags}
             </button>
           </div>
           <button className="btn" onClick={() => void copy('all')}>
-            Copy All
+            {s.contentCopyAll}
           </button>
-          {copied != null && <p className="copied">Copied.</p>}
+          {copied != null && <p className="copied">{s.contentCopied}</p>}
         </div>
       )}
     </div>

@@ -157,6 +157,9 @@ export interface SearchRow {
   liquidityUsd: number | null;
   volume24hUsd: number | null;
   priceUsd: number | null;
+  /** DexScreener's market cap for the pair (falls back to fdv upstream);
+   *  null when the pair answers neither — never guessed. */
+  marketCapUsd: number | null;
   pairCreatedAt: number | null;
   pairAddress: string;
   /** Set by aggregateByToken: the earliest pair the token has, and how many
@@ -195,6 +198,7 @@ export function parseSearchRows(json: unknown): SearchRow[] {
       liquidityUsd: num(liquidity),
       volume24hUsd: num(volume),
       priceUsd: num(pair.priceUsd),
+      marketCapUsd: num(pair.marketCap) ?? num(pair.fdv),
       pairCreatedAt: num(pair.pairCreatedAt),
       pairAddress: typeof pair.pairAddress === 'string' ? pair.pairAddress : '',
     });

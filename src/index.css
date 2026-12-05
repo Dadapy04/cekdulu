@@ -64,17 +64,114 @@ body {
 }
 
 .brand {
+  position: relative;
+  display: inline-block;
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -1px;
   line-height: 1.1;
+  /* Soft amber glow that breathes around the whole wordmark. */
+  filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.45));
+  animation: brand-glow 2.4s ease-in-out infinite;
 }
 
-.brand span {
-  background: linear-gradient(135deg, #fcd34d, #fb923c);
+/* The gradient half of the wordmark, with a shine band that sweeps across
+   it every few seconds. The band is a second background layer clipped to
+   the text; at rest it sits off-screen, so the wordmark reads normally. */
+.brand .brand-accent {
+  background:
+    linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.95) 50%, transparent 60%),
+    linear-gradient(135deg, #fcd34d, #fb923c);
+  background-size: 250% 100%, 100% 100%;
+  background-position: 100% 0, 0 0;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: brand-shine 3s ease-in-out infinite;
+}
+
+/* CSS-drawn four-point sparkles around the wordmark. The spans are empty:
+   the star is a clip-path, so nothing here can render as emoji. */
+.brand .sparkle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: #fde68a;
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+  opacity: 0;
+  filter: drop-shadow(0 0 8px rgba(252, 211, 77, 0.95));
+  pointer-events: none;
+  animation: brand-twinkle 1.6s ease-in-out infinite;
+}
+
+.brand .sparkle-1 {
+  top: -8px;
+  right: -6px;
+}
+
+.brand .sparkle-2 {
+  top: 6px;
+  left: -16px;
+  width: 12px;
+  height: 12px;
+  animation-delay: 0.4s;
+}
+
+.brand .sparkle-3 {
+  right: 30px;
+  bottom: -6px;
+  width: 13px;
+  height: 13px;
+  animation-delay: 0.8s;
+}
+
+.brand .sparkle-4 {
+  top: -10px;
+  left: 42%;
+  width: 11px;
+  height: 11px;
+  animation-delay: 1.2s;
+}
+
+@keyframes brand-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(252, 211, 77, 0.7));
+  }
+}
+
+@keyframes brand-shine {
+  0%,
+  30% {
+    background-position: 100% 0, 0 0;
+  }
+  70%,
+  100% {
+    background-position: 0% 0, 0 0;
+  }
+}
+
+@keyframes brand-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand,
+  .brand .brand-accent,
+  .brand .sparkle {
+    animation: none !important;
+  }
 }
 
 .tagline {
@@ -1582,7 +1679,7 @@ ul.about-list strong {
 
 
 @media (max-width: 400px) {
-  /* Four tabs on a 390px phone: the labels get one step smaller instead of
+  /* Five tabs on a 390px phone: the labels get one step smaller instead of
      pressing against the pill's edges. */
   .tabs button {
     padding: 9px 3px;
@@ -1702,4 +1799,122 @@ ol.lesson-steps li {
   .score-meta {
     flex: 1 1 138px;
   }
+}
+
+/* ---------- Language toggle (header) ---------- */
+
+.lang-select {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(24, 33, 49, 0.7);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lang-select:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.82);
+  outline-offset: 2px;
+}
+
+/* ---------- Explore tab ---------- */
+
+.explore-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.explore-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(24, 33, 49, 0.55);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.explore-row:active {
+  background: var(--surface-3);
+}
+
+.explore-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.explore-name {
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explore-sub {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explore-figures {
+  flex: 0 0 auto;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.explore-actions {
+  flex: 0 0 auto;
+}
+
+.explore-note {
+  margin-top: 10px;
+}
+
+/* ---------- Learn quiz ---------- */
+
+.quiz-question {
+  margin: 12px 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-option {
+  text-align: left;
+}
+
+.quiz-option.correct {
+  border-color: rgba(74, 222, 128, 0.6);
+  background: rgba(74, 222, 128, 0.14);
+}
+
+.quiz-option.wrong {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.quiz-feedback {
+  margin: 12px 0 4px;
 }

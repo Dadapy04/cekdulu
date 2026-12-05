@@ -258,6 +258,11 @@ and the model's rules on screen mattered more than the number.
 
 ## What is next
 
+Shipped since the first version: check a token by name (not only by address),
+a quick check for EVM tokens, a Learn tab with four risk lessons and a quiz,
+an Explore tab with the most-boosted and newest Solana tokens, and the whole
+app in seven languages.
+
 - Derive Orca and Meteora pool vaults (today the app warns instead).
 - Check Link: opt-in reputation lookups that do not require opening the page.
 

@@ -11,7 +11,7 @@ import { checkLink, type LinkCheck } from '../src/lib/linkcheck';
 import { applyEvidence, hostOf, verdictAtLeast, type LinkEvidence } from '../src/lib/linkevidence';
 import { buildShortsScript, type ScriptInput } from '../src/lib/scriptgen';
 import { countWords, fmtAge, fmtPct, fmtUsd } from '../src/lib/format';
-import { clearRecent, loadRecent, pushRecent } from '../src/lib/recent';
+import { clearRecent, loadRecent, pushRecent, topAndBottom, type RecentItem } from '../src/lib/recent';
 import { buildShareUrl, parseShareParams } from '../src/lib/share';
 import { extractMints, isBase58Pubkey } from '../src/lib/mintinput';
 import {
@@ -87,6 +87,25 @@ import type { TokenScan } from '../src/lib/scan';
 
 import { TABS, isTabId } from '../src/lib/tabs';
 import { LESSONS } from '../src/lib/lessons';
+import { LANGS, STRINGS, nextLang, type Lang } from '../src/lib/i18n';
+import {
+  QUIZ_META,
+  lessonTakeaway,
+  quizCoversAllLessons,
+  quizLesson,
+  scoreQuiz,
+} from '../src/lib/quiz';
+import {
+  EXPLORE_BOOSTS_URL,
+  EXPLORE_LIMIT,
+  EXPLORE_PROFILES_URL,
+  EXPLORE_TOKENS_URL,
+  exploreRowsFromPairs,
+  orderFeedRows,
+  parseFeedAddresses,
+  solanaAddresses,
+  sortExploreNewest,
+} from '../src/lib/explore';
 
 let failures = 0;
 
@@ -1574,6 +1593,7 @@ function searchRow(
     liquidityUsd,
     volume24hUsd: null,
     priceUsd: null,
+    marketCapUsd: null,
     pairCreatedAt: null,
     pairAddress: '',
   };
@@ -1948,8 +1968,10 @@ for (const host of ['solana.com', 'airdrop-solana-free.xyz', '93.184.216.34', '[
 // ---------- The Learn tab ----------
 
 check(
-  'the tab bar has four tabs and one of them is Learn',
-  TABS.length === 4 && TABS.some((tab) => tab.id === 'learn' && tab.label === 'Learn'),
+  'the tab bar has five tabs and one of them is Learn',
+  TABS.length === 5 &&
+    TABS.some((tab) => tab.id === 'learn' && tab.label === 'Learn') &&
+    TABS.some((tab) => tab.id === 'explore' && tab.label === 'Explore'),
   TABS.map((tab) => tab.id).join(),
 );
 check(
@@ -2163,6 +2185,13 @@ check(
   JSON.stringify(suggestTokens('bonk', 3)),
 );
 check(
+  'sol suggests the SOL mint',
+  suggestTokens('sol', 3)[0]?.symbol === 'SOL' &&
+    suggestTokens('sol', 3)[0]?.address ===
+      'So11111111111111111111111111111111111111112',
+  JSON.stringify(suggestTokens('sol', 3)),
+);
+check(
   'only the requested number of suggestions comes back',
   suggestTokens('u', 3).length === 0 && suggestTokens('us', 3).length <= 3,
   String(suggestTokens('us', 3).length),
@@ -2176,6 +2205,394 @@ check(
   suggestTokens('bonk', 3).every(
     (s) => s.address.length >= 32 && isBase58Pubkey(s.address),
   ),
+);
+
+// ---------- Language toggle (i18n) ----------
+
+check(
+  'the toggle order is id, en, zh, es, pt, ru, vi',
+  JSON.stringify(LANGS) === JSON.stringify(['id', 'en', 'zh', 'es', 'pt', 'ru', 'vi']),
+  LANGS.join(','),
+);
+
+check(
+  'the language toggle cycles through all seven languages and back',
+  (() => {
+    let lang: Lang = 'en';
+    const seen = new Set<Lang>();
+    for (let i = 0; i < LANGS.length; i++) {
+      lang = nextLang(lang);
+      seen.add(lang);
+    }
+    return seen.size === 7 && lang === 'en';
+  })(),
+  LANGS.map((l) => nextLang(l)).join(','),
+);
+
+// A missing key in one language would render as undefined on that tab, so
+// every non-en dict must hold exactly the en keys — no missing, no extra.
+const enKeys = Object.keys(STRINGS.en).sort();
+const keyMismatches: string[] = [];
+for (const lang of LANGS) {
+  if (lang === 'en') continue;
+  const keys = Object.keys(STRINGS[lang]).sort();
+  const missing = enKeys.filter((k) => !keys.includes(k));
+  const extra = keys.filter((k) => !enKeys.includes(k));
+  if (missing.length > 0) keyMismatches.push(`${lang} missing: ${missing.join(', ')}`);
+  if (extra.length > 0) keyMismatches.push(`${lang} extra: ${extra.join(', ')}`);
+}
+check(
+  'every language dict has exactly the en keys',
+  keyMismatches.length === 0,
+  keyMismatches.join(' | '),
+);
+
+// Every string in every language is non-empty, and every function key
+// answers with a non-empty string for a real input — a blank label would
+// be a hole in the UI in that language.
+const blankStrings: string[] = [];
+for (const lang of LANGS) {
+  const dict = STRINGS[lang] as unknown as Record<string, unknown>;
+  for (const key of enKeys) {
+    const value = dict[key];
+    if (typeof value === 'string' && value.trim() === '') {
+      blankStrings.push(`${lang}.${key} is blank`);
+    }
+  }
+}
+check(
+  'no language ships a blank string',
+  blankStrings.length === 0,
+  blankStrings.slice(0, 5).join(' | '),
+);
+
+const fnSamples: [string, unknown[]][] = [
+  ['tokenSavedScore', [81]],
+  ['tokenSavedTitle', ['BONK', 81]],
+  ['tokenPickerIntro', ['BONK']],
+  ['tokenSaveBaseline', [81]],
+  ['linkFindings', [2]],
+  ['linkFetchLine', [200, 2]],
+  ['quizScore', [3, 4]],
+  ['quizProgress', [2, 4]],
+  ['exploreScore', [81]],
+  ['contentWordCount', [88, true]],
+  ['contentWordCount', [120, false]],
+];
+const fnFailures: string[] = [];
+for (const lang of LANGS) {
+  const dict = STRINGS[lang] as unknown as Record<string, unknown>;
+  for (const [key, args] of fnSamples) {
+    const fn = dict[key];
+    if (typeof fn !== 'function') {
+      fnFailures.push(`${lang}.${key} is not a function`);
+      continue;
+    }
+    const out = (fn as (...a: unknown[]) => unknown)(...args);
+    if (typeof out !== 'string' || out.trim() === '') {
+      fnFailures.push(`${lang}.${key} answers blank`);
+    }
+  }
+}
+check(
+  'every function key answers with text in every language',
+  fnFailures.length === 0,
+  fnFailures.slice(0, 5).join(' | '),
+);
+
+// Lesson text travels as one block per lesson, so the steps arrays must
+// stay the same length in every language — a short translation would drop
+// a step from the lesson.
+const stepMismatches: string[] = [];
+for (const lesson of LESSONS) {
+  const cap = lesson.id.charAt(0).toUpperCase() + lesson.id.slice(1);
+  const enSteps = (STRINGS.en as unknown as Record<string, unknown>)[
+    `lesson${cap}Steps`
+  ] as string[];
+  for (const lang of LANGS) {
+    if (lang === 'en') continue;
+    const steps = (STRINGS[lang] as unknown as Record<string, unknown>)[
+      `lesson${cap}Steps`
+    ] as string[];
+    if (!Array.isArray(steps) || steps.length !== enSteps.length) {
+      stepMismatches.push(
+        `${lang}.lesson${cap}Steps has ${Array.isArray(steps) ? steps.length : 'no array'} steps, en has ${enSteps.length}`,
+      );
+    }
+  }
+}
+check(
+  'lesson step counts match the English lesson in every language',
+  stepMismatches.length === 0,
+  stepMismatches.join(' | '),
+);
+
+// A lesson without a rule (rug, honeypot) keeps rule undefined in every
+// language — the Learn tab only renders a rule line when one exists.
+check(
+  'lessons without a rule keep it undefined in every language',
+  LANGS.every(
+    (lang) =>
+      (STRINGS[lang] as unknown as Record<string, unknown>).lessonRugRule ===
+        undefined &&
+      (STRINGS[lang] as unknown as Record<string, unknown>).lessonHoneypotRule ===
+        undefined,
+  ),
+);
+
+// ---------- Learn quiz ----------
+
+check(
+  'the quiz covers all four lessons, one question each',
+  QUIZ_META.length === 4 && quizCoversAllLessons(),
+  QUIZ_META.map((q) => q.lessonId).join(','),
+);
+
+check(
+  'every quiz question maps to a real lesson',
+  QUIZ_META.every((q) => quizLesson(q) != null),
+);
+
+// The right answer must not sit in the same slot every time, or the quiz
+// is guessable without reading the lessons.
+check(
+  'the correct answers sit in different slots across questions',
+  new Set(QUIZ_META.map((q) => q.correctIndex)).size >= 3,
+  QUIZ_META.map((q) => `${q.id}:${q.correctIndex}`).join(','),
+);
+
+// The correct option is always the one whose words come from the lesson
+// itself — a question can never drift away from what its lesson teaches.
+const quizDrift: string[] = [];
+for (const q of QUIZ_META) {
+  const lesson = quizLesson(q);
+  if (lesson == null) continue;
+  const cap = q.id.charAt(0).toUpperCase() + q.id.slice(1);
+  const en = STRINGS.en as unknown as Record<string, unknown>;
+  const correct = en[`quiz${cap}O${q.correctIndex}`] as string;
+  const text = [lesson.rule ?? '', lesson.unknown, ...lesson.steps]
+    .join(' ')
+    .toLowerCase();
+  if (!text.includes(correct.toLowerCase())) {
+    quizDrift.push(`quiz${cap} correct option is not in its lesson`);
+  }
+  const why = en[`quiz${cap}Why`] as string;
+  if (why !== lessonTakeaway(lesson)) {
+    quizDrift.push(`quiz${cap} why is not the lesson takeaway`);
+  }
+}
+check(
+  'every correct answer and every why come from its lesson text',
+  quizDrift.length === 0,
+  quizDrift.join(' | '),
+);
+
+check(
+  'every quiz question has four non-empty options in every language',
+  LANGS.every((lang) => {
+    const dict = STRINGS[lang] as unknown as Record<string, unknown>;
+    return QUIZ_META.every((q) => {
+      const cap = q.id.charAt(0).toUpperCase() + q.id.slice(1);
+      return [0, 1, 2, 3].every((i) => {
+        const option = dict[`quiz${cap}O${i}`];
+        return typeof option === 'string' && option.trim() !== '';
+      });
+    });
+  }),
+);
+
+check(
+  'the takeaway is the rule when a lesson has one, else the first sentence of its fact',
+  lessonTakeaway(LESSONS[0]) === LESSONS[0].rule &&
+    lessonTakeaway(LESSONS[1]) === 'Locked liquidity does not stop a rug pull.' &&
+    lessonTakeaway(LESSONS[3]).startsWith('A honeypot chart looks perfect'),
+  `${lessonTakeaway(LESSONS[1])} | ${lessonTakeaway(LESSONS[3])}`,
+);
+
+check(
+  'scoreQuiz counts right answers and ignores missing or out-of-range ones',
+  scoreQuiz([0, 2, 3, 1]) === 4 &&
+    scoreQuiz([1, 0, 0, 0]) === 0 &&
+    scoreQuiz([0, null, 9, 1]) === 2 &&
+    scoreQuiz([]) === 0,
+);
+
+// ---------- Explore feed ----------
+
+check(
+  'the explore tab is a real fifth tab',
+  TABS.length === 5 && TABS.some((t) => t.id === 'explore') && isTabId('explore'),
+  TABS.map((t) => t.id).join(','),
+);
+
+check(
+  'the feed endpoints are the documented v1 paths',
+  EXPLORE_BOOSTS_URL === 'https://api.dexscreener.com/token-boosts/top/v1' &&
+    EXPLORE_PROFILES_URL === 'https://api.dexscreener.com/token-profiles/latest/v1' &&
+    EXPLORE_TOKENS_URL === 'https://api.dexscreener.com/latest/dex/tokens/' &&
+    EXPLORE_LIMIT === 10,
+);
+
+check(
+  'feed parsing keeps chain and address, drops the unreadable',
+  (() => {
+    const parsed = parseFeedAddresses([
+      { chainId: 'solana', tokenAddress: 'AAA111' },
+      { chainId: 'ethereum', tokenAddress: '0xCCC' },
+      { chainId: 'solana' },
+      { tokenAddress: 'BBB222' },
+      null,
+      'junk',
+      { chainId: 'solana', tokenAddress: 'BBB222' },
+    ]);
+    return (
+      parsed.length === 3 &&
+      parsed[0].chain === 'solana' &&
+      parsed[0].address === 'AAA111' &&
+      parsed[1].chain === 'ethereum' &&
+      parsed[2].address === 'BBB222'
+    );
+  })(),
+  JSON.stringify(parseFeedAddresses('not an array')),
+);
+
+check(
+  'feed parsing returns nothing for a non-array answer',
+  parseFeedAddresses(null).length === 0 &&
+    parseFeedAddresses({}).length === 0 &&
+    parseFeedAddresses('nope').length === 0,
+);
+
+check(
+  'solana addresses keep feed order, dedupe, and respect the limit',
+  (() => {
+    const got = solanaAddresses(
+      [
+        { chain: 'solana', address: 'AAA111' },
+        { chain: 'ethereum', address: '0xCCC' },
+        { chain: 'Solana', address: 'aaa111' },
+        { chain: 'solana', address: 'BBB222' },
+        { chain: 'solana', address: 'CCC333' },
+      ],
+      2,
+    );
+    return (
+      got.length === 2 && got[0] === 'AAA111' && got[1] === 'BBB222'
+    );
+  })(),
+);
+
+// Two tokens on Solana (one on two pairs), one on Ethereum, one with no
+// market cap at all — the feed must fold, order, and never invent.
+const FEED_PAIRS = {
+  pairs: [
+    {
+      chainId: 'solana', dexId: 'raydium', pairAddress: 'P1',
+      pairCreatedAt: 1700000000000, priceUsd: '0.01', marketCap: 1000000,
+      liquidity: { usd: 500000 }, volume: { h24: 10000 },
+      baseToken: { address: 'AAA111', symbol: 'AAA', name: 'Alpha' },
+    },
+    {
+      chainId: 'solana', dexId: 'orca', pairAddress: 'P2',
+      pairCreatedAt: 1700000100000, priceUsd: '0.011', marketCap: 1100000,
+      liquidity: { usd: 400000 }, volume: { h24: 9000 },
+      baseToken: { address: 'AAA111', symbol: 'AAA', name: 'Alpha' },
+    },
+    {
+      chainId: 'solana', dexId: 'raydium', pairAddress: 'P3',
+      pairCreatedAt: 1690000000000, priceUsd: '0.02', fdv: 500000,
+      liquidity: { usd: 200000 }, volume: { h24: 5000 },
+      baseToken: { address: 'BBB222', symbol: 'BBB', name: 'Beta' },
+    },
+    {
+      chainId: 'ethereum', dexId: 'uniswap', pairAddress: 'P4',
+      pairCreatedAt: 1710000000000, priceUsd: '1', marketCap: 2000000,
+      liquidity: { usd: 800000 }, volume: { h24: 30000 },
+      baseToken: { address: '0xCCC', symbol: 'CCC', name: 'Gamma' },
+    },
+    {
+      chainId: 'solana', dexId: 'raydium', pairAddress: 'P5',
+      pairCreatedAt: 1680000000000, priceUsd: '0.001',
+      liquidity: { usd: 1000 }, volume: { h24: 10 },
+      baseToken: { address: 'DDD444', symbol: 'DDD', name: 'Delta' },
+    },
+  ],
+};
+
+check(
+  'feed rows fold pairs per token and keep the market cap, never a guess',
+  (() => {
+    const rows = exploreRowsFromPairs(FEED_PAIRS);
+    const aaa = rows.find((r) => r.address === 'AAA111');
+    const bbb = rows.find((r) => r.address === 'BBB222');
+    const ddd = rows.find((r) => r.address === 'DDD444');
+    return (
+      rows.length === 4 &&
+      aaa != null &&
+      aaa.marketCapUsd === 1000000 &&
+      bbb != null &&
+      bbb.marketCapUsd === 500000 && // falls back to fdv
+      ddd != null &&
+      ddd.marketCapUsd === null // neither market cap nor fdv: null, not 0
+    );
+  })(),
+  JSON.stringify(exploreRowsFromPairs(FEED_PAIRS).map((r) => r.marketCapUsd)),
+);
+
+check(
+  'the boosted feed keeps the feed order, and a token the feed never named goes last',
+  (() => {
+    const rows = exploreRowsFromPairs(FEED_PAIRS);
+    const ordered = orderFeedRows(rows, ['BBB222', 'AAA111']);
+    return (
+      ordered.map((r) => r.symbol).join(',') === 'BBB,AAA,CCC,DDD'
+    );
+  })(),
+  orderFeedRows(exploreRowsFromPairs(FEED_PAIRS), ['BBB222', 'AAA111'])
+    .map((r) => r.symbol)
+    .join(','),
+);
+
+check(
+  'the newest feed sorts by oldest pair, newest first, unknown age last',
+  (() => {
+    const rows = exploreRowsFromPairs(FEED_PAIRS);
+    const sorted = sortExploreNewest(rows);
+    return sorted.map((r) => r.symbol).join(',') === 'CCC,AAA,BBB,DDD';
+  })(),
+  sortExploreNewest(exploreRowsFromPairs(FEED_PAIRS))
+    .map((r) => r.symbol)
+    .join(','),
+);
+
+// ---------- Leaderboard strip (recent checks) ----------
+
+const BOARD_RECENTS: RecentItem[] = [
+  { kind: 'token', input: 'AAA', label: 'AAA · 90', verdict: 'Safe', score: 90, at: '2026-12-05T00:00:00Z' },
+  { kind: 'token', input: 'BBB', label: 'BBB · 70', verdict: 'Caution', score: 70, at: '2026-12-05T00:00:00Z' },
+  { kind: 'token', input: 'CCC', label: 'CCC · 20', verdict: 'High Risk', score: 20, at: '2026-12-05T00:00:00Z' },
+  { kind: 'token', input: 'DDD', label: 'DDD · 0', verdict: 'High Risk', score: 0, at: '2026-12-05T00:00:00Z' },
+  { kind: 'link', input: 'https://x.example', label: 'x.example', verdict: 'High Risk', score: 95, at: '2026-12-05T00:00:00Z' },
+];
+
+check(
+  'the leaderboard takes the safest and riskiest real token checks, never links',
+  (() => {
+    const { safest, riskiest } = topAndBottom(BOARD_RECENTS, 3);
+    return (
+      safest.map((r) => r.score).join(',') === '90,70,20' &&
+      riskiest.map((r) => r.score).join(',') === '0,20,70' &&
+      [...safest, ...riskiest].every((r) => r.kind === 'token')
+    );
+  })(),
+  JSON.stringify(topAndBottom(BOARD_RECENTS, 3)),
+);
+
+check(
+  'the leaderboard is empty when there are no token checks',
+  topAndBottom([], 3).safest.length === 0 &&
+    topAndBottom([], 3).riskiest.length === 0 &&
+    topAndBottom(BOARD_RECENTS.filter((r) => r.kind === 'link'), 3).safest.length === 0,
 );
 
 console.log('');

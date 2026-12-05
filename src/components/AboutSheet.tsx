@@ -6,6 +6,7 @@
 // code as it stands; nothing promises a depth the app does not have.
 
 import { useEffect, useRef } from 'react';
+import { useLang } from '../lib/language';
 
 export default function AboutSheet({
   open,
@@ -14,6 +15,7 @@ export default function AboutSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const { s } = useLang();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -43,13 +45,13 @@ export default function AboutSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sheet-head">
-          <h2 id="about-title">About CheckFirst</h2>
+          <h2 id="about-title">{s.aboutTitle}</h2>
           <button
             type="button"
             className="sheet-close"
             onClick={onClose}
             ref={closeRef}
-            aria-label="Close"
+            aria-label={s.aboutClose}
           >
             ×
           </button>
@@ -63,7 +65,7 @@ export default function AboutSheet({
           answer into a Short so the next person can be warned too.
         </p>
 
-        <h3>The four tabs</h3>
+        <h3>The five tabs</h3>
         <ul className="about-list">
           <li>
             <strong>Check Token</strong> — paste a mint or contract address, or type a
@@ -85,7 +87,15 @@ export default function AboutSheet({
             <strong>Learn</strong> — four lessons for someone who has never used
             crypto: the drainer signature, the rug pull, the fake airdrop link and
             the honeypot. Each one is how the trap works, one example, the fact most
-            people learn too late, and a link into the check that catches it.
+            people learn too late, and a link into the check that catches it. Each
+            lesson ends in a quiz question, with the score at the end.
+          </li>
+          <li>
+            <strong>Explore</strong> — browse the most-boosted and newest Solana
+            tokens from DexScreener without knowing an address: the boosted list is
+            a paid spotlight, not an organic trend. Tap Check on any row for the
+            real score, and see the safest and riskiest tokens from your own
+            checks.
           </li>
         </ul>
 
@@ -165,7 +175,7 @@ export default function AboutSheet({
         </p>
 
         <button type="button" className="btn" onClick={onClose}>
-          Got it
+          {s.aboutGotIt}
         </button>
       </div>
     </div>

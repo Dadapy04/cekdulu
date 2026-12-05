@@ -70,3 +70,17 @@ export function pushRecent(item: RecentItem): RecentItem[] {
 export function clearRecent(kind: RecentItem['kind']): void {
   writeAll(readAll().filter((r) => r.kind !== kind));
 }
+
+/** The Explore leaderboard strip, from real checks only. Recents never
+ *  hold demo data (a demo result is never written there), so the strip
+ *  cannot show one. Safest = highest score first, riskiest = lowest
+ *  score first; each side keeps at most `count` entries. Pure. */
+export function topAndBottom(
+  items: RecentItem[],
+  count: number = 3,
+): { safest: RecentItem[]; riskiest: RecentItem[] } {
+  const tokens = items.filter((r) => r.kind === 'token');
+  const safest = [...tokens].sort((a, b) => b.score - a.score).slice(0, count);
+  const riskiest = [...tokens].sort((a, b) => a.score - b.score).slice(0, count);
+  return { safest, riskiest };
+}

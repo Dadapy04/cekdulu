@@ -1,5 +1,25 @@
 import { LESSONS, type Lesson } from '../lib/lessons';
 import type { TabId } from '../lib/tabs';
+import type { Dict } from '../lib/i18n';
+import { useLang } from '../lib/language';
+import LearnQuiz from './LearnQuiz';
+
+/** The lesson text in the current language. English reads straight from
+ *  LESSONS; every other language reads from the dict, keyed by lesson id.
+ *  Steps, example, unknown fact and rule all travel together, so a lesson
+ *  can never be half-translated. */
+function localizedLesson(s: Dict, lesson: Lesson): Lesson {
+  const cap = lesson.id.charAt(0).toUpperCase() + lesson.id.slice(1);
+  const key = (suffix: string) => `lesson${cap}${suffix}` as keyof Dict;
+  return {
+    ...lesson,
+    title: s[key('Title')] as string,
+    steps: s[key('Steps')] as string[],
+    example: s[key('Example')] as string,
+    unknown: s[key('Unknown')] as string,
+    rule: s[key('Rule')] as string | undefined,
+  };
+}
 
 function LessonCard({
   lesson,
@@ -10,6 +30,7 @@ function LessonCard({
   index: number;
   onOpenTab: (tab: TabId, mode?: 'token' | 'wallet') => void;
 }) {
+  const { s } = useLang();
   return (
     <div className="card lesson">
       <h2>
@@ -19,7 +40,7 @@ function LessonCard({
         {lesson.title}
       </h2>
 
-      <h3>How the trap works</h3>
+      <h3>{s.lessonHow}</h3>
       <ol className="lesson-steps">
         {lesson.steps.map((step, i) => (
           <li key={step}>
@@ -31,19 +52,19 @@ function LessonCard({
         ))}
       </ol>
 
-      <h3>An example</h3>
+      <h3>{s.lessonExample}</h3>
       <p className="lesson-example">{lesson.example}</p>
 
-      {lesson.rule != null && (
+      {lesson.rule != null && lesson.rule !== '' && (
         <p className="lesson-rule">
-          <strong>One line to remember:</strong> {lesson.rule}
+          <strong>{s.lessonRuleLabel}</strong> {lesson.rule}
         </p>
       )}
 
-      <h3>Something most people don&apos;t know</h3>
+      <h3>{s.lessonUnknown}</h3>
       <p className="lesson-unknown">{lesson.unknown}</p>
 
-      <h3>Check first</h3>
+      <h3>{s.lessonCheckFirst}</h3>
       <div className="btn-row">
         {lesson.actions.map((action) => (
           <button
@@ -65,30 +86,27 @@ export default function LearnTab({
 }: {
   onOpenTab: (tab: TabId, mode?: 'token' | 'wallet') => void;
 }) {
+  const { s } = useLang();
   return (
     <div>
       <div className="card">
-        <h2>Learn the four traps</h2>
-        <p className="hint">
-          Four ways people lose crypto, in plain words. Each one is a real pattern —
-          once you have seen it, the next message that uses it is much easier to
-          spot. Read one card, then use the check it links to on something you
-          actually received.
-        </p>
+        <h2>{s.learnTitle}</h2>
+        <p className="hint">{s.learnIntro}</p>
         <p className="hint" style={{ marginBottom: 0 }}>
-          This is a lesson, not advice to buy or sell anything, and it is not
-          financial advice.
+          {s.learnDisclaimer}
         </p>
       </div>
 
       {LESSONS.map((lesson, index) => (
         <LessonCard
           key={lesson.id}
-          lesson={lesson}
+          lesson={localizedLesson(s, lesson)}
           index={index}
           onOpenTab={onOpenTab}
         />
       ))}
+
+      <LearnQuiz />
     </div>
   );
 }

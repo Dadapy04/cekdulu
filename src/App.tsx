@@ -4,10 +4,13 @@ import LinkTab from './components/LinkTab';
 import ContentTab from './components/ContentTab';
 import AboutSheet from './components/AboutSheet';
 import LearnTab from './components/LearnTab';
+import ExploreTab from './components/ExploreTab';
 import { TABS, type TabId } from './lib/tabs';
 import type { TokenScan } from './lib/scan';
 import type { LinkCheck } from './lib/linkcheck';
 import { parseShareParams } from './lib/share';
+import { LANGS, LANG_NAMES, type Dict, type Lang } from './lib/i18n';
+import { LangProvider, useLang } from './lib/language';
 
 export type LastCheck =
   | { kind: 'token'; scan: TokenScan }
@@ -49,14 +52,35 @@ function IconLearn() {
   );
 }
 
+function IconExplore() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-1.8 4.7-4.7 1.8 1.8-4.7 4.7-1.8z" />
+    </svg>
+  );
+}
+
 const ICONS: Record<TabId, ReactNode> = {
   token: <IconToken />,
   link: <IconLink />,
   content: <IconContent />,
   learn: <IconLearn />,
+  explore: <IconExplore />,
 };
 
-export default function App() {
+/** Tab labels come from the language dict, so the tab bar switches language
+ *  with the rest of the UI. TABS itself stays the id list the lessons check. */
+const TAB_LABEL_KEYS: Record<TabId, keyof Dict> = {
+  token: 'tabToken',
+  link: 'tabLink',
+  content: 'tabContent',
+  learn: 'tabLearn',
+  explore: 'tabExplore',
+};
+
+function Shell() {
+  const { s, lang, setLang } = useLang();
   // A shared link (?token=… / ?link=…) opens on the matching tab and runs
   // that check once, live.
   const [share] = useState(() => parseShareParams(window.location.search));
@@ -67,6 +91,12 @@ export default function App() {
   // must open the wallet check, not whichever half was open last.
   const [modeRequest, setModeRequest] = useState<{
     mode: 'token' | 'wallet';
+    seq: number;
+  } | null>(null);
+  // An Explore "Check" tap asks the token tab to run a real check for that
+  // address. The seq makes a second tap for the same token work.
+  const [checkRequest, setCheckRequest] = useState<{
+    value: string;
     seq: number;
   } | null>(null);
 
@@ -89,19 +119,32 @@ export default function App() {
     <div className="app">
       <header className="header">
         <div className="brand">
-          Check<span>First</span>
+          Check<span className="brand-accent">First</span>
+          <span className="sparkle sparkle-1" aria-hidden="true" />
+          <span className="sparkle sparkle-2" aria-hidden="true" />
+          <span className="sparkle sparkle-3" aria-hidden="true" />
+          <span className="sparkle sparkle-4" aria-hidden="true" />
         </div>
-        <p className="tagline">
-          Check a token, check a link, make the content — and learn the four traps.
-          Check first, trust later.
-        </p>
+        <p className="tagline">{s.appTagline}</p>
         <div className="header-meta">
           <span className="pill">
             <span className="live-dot" aria-hidden="true" />
             SLAY HACKS 2026
           </span>
+          <select
+            className="lang-select"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+            aria-label={s.langLabel}
+          >
+            {LANGS.map((l) => (
+              <option key={l} value={l}>
+                {LANG_NAMES[l]}
+              </option>
+            ))}
+          </select>
           <button type="button" className="about-btn" onClick={() => setAboutOpen(true)}>
-            About
+            {s.aboutButton}
           </button>
         </div>
       </header>
@@ -120,7 +163,10 @@ export default function App() {
             onClick={() => setTab(t.id)}
           >
             <span className="tab-icon">{ICONS[t.id]}</span>
-            <span className="tab-label">{t.label}</span>
+            {/* Tab labels are all plain strings in the dict; the cast keeps
+                the union of every dict value (strings, arrays, functions)
+                from leaking into the JSX. */}
+            <span className="tab-label">{s[TAB_LABEL_KEYS[t.id]] as string}</span>
           </button>
         ))}
       </nav>
@@ -139,6 +185,7 @@ export default function App() {
           <TokenTab
             autoRun={share?.kind === 'token' ? share.value : undefined}
             modeRequest={modeRequest}
+            checkRequest={checkRequest}
             onResult={(scan) => setLastCheck({ kind: 'token', scan })}
             onMakeContent={() => setTab('content')}
           />
@@ -181,24 +228,45 @@ export default function App() {
             }}
           />
         </section>
+
+        <section
+          role="tabpanel"
+          id="panel-explore"
+          aria-labelledby="tab-explore"
+          hidden={tab !== 'explore'}
+        >
+          <ExploreTab
+            active={tab === 'explore'}
+            onCheck={(value) => {
+              setCheckRequest((prev) => ({ value, seq: (prev?.seq ?? 0) + 1 }));
+              setTab('token');
+            }}
+          />
+        </section>
       </main>
 
       <footer className="footer">
         <p>
-          <strong>CheckFirst v1</strong> — SLAY HACKS 2026
+          <strong>{s.footerVersion}</strong>
         </p>
-        <p>
-          On-chain data via Cloudflare Worker proxy + DexScreener + RugCheck + Jupiter.
-        </p>
-        <p>The link check is a heuristic, not a security vendor verdict. Not financial advice.</p>
+        <p>{s.footerSources}</p>
+        <p>{s.footerDisclaimer}</p>
         <p>
           <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
-            What this app does and does not prove
+            {s.footerAbout}
           </button>
         </p>
       </footer>
 
       <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LangProvider>
+      <Shell />
+    </LangProvider>
   );
 }
