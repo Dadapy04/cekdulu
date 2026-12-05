@@ -1936,3 +1936,59 @@ ol.lesson-steps li {
 .quiz-feedback {
   margin: 12px 0 4px;
 }
+
+/* ---------- Desktop layout ---------- */
+/* The app is phone-first: below 900px nothing in this section applies, so
+   the 390px rendering is unchanged. From 900px up the column widens and
+   the lists that were single-column on a phone use the extra width. */
+
+@media (min-width: 900px) {
+  .app {
+    max-width: 880px;
+    padding: 28px 32px 72px;
+  }
+
+  /* The sticky tab bar bleeds to the container edges: match the new padding. */
+  .tabs {
+    margin: 0 -32px 16px;
+    padding: 10px 32px;
+  }
+
+  .tabs button {
+    font-size: 13px;
+    padding: 11px 10px;
+  }
+
+  /* Result stat tiles: four across instead of two. */
+  .stat-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* Holder legend: four across instead of two. */
+  .holder-legend {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  /* Explore feed: two rows side by side. */
+  .explore-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Learn lessons: two cards per row; the intro and the quiz span both. */
+  #panel-learn > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+  }
+
+  #panel-learn > div > .card:not(.lesson) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1280px) {
+  .app {
+    max-width: 1120px;
+  }
+}
