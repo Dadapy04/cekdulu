@@ -1869,6 +1869,9 @@ ol.lesson-steps li {
 }
 
 .explore-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1888,12 +1891,31 @@ ol.lesson-steps li {
   text-overflow: ellipsis;
 }
 
+/* One figure per labeled stat: the label stays muted, the value is bold,
+   and the figures wrap with a real gap instead of running together. */
 .explore-figures {
-  flex: 0 0 auto;
-  text-align: right;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.explore-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.explore-figure-label {
+  color: var(--muted);
+}
+
+.explore-figure-value {
+  color: var(--text);
+  font-weight: 700;
 }
 
 .explore-actions {
@@ -1938,6 +1960,23 @@ ol.lesson-steps li {
 }
 
 /* ---------- Desktop layout ---------- */
+/* On a phone the row is too narrow for figures beside the actions, so the
+   row stacks: name + figures full width, actions on their own line below.
+   Desktop keeps the side-by-side row. */
+@media (max-width: 640px) {
+  .explore-row {
+    flex-wrap: wrap;
+  }
+
+  .explore-main {
+    flex: 1 1 100%;
+  }
+
+  .explore-actions {
+    flex: 1 1 100%;
+  }
+}
+
 /* The app is phone-first: below 900px nothing in this section applies, so
    the 390px rendering is unchanged. From 900px up the column widens and
    the lists that were single-column on a phone use the extra width. */

@@ -86,21 +86,27 @@ function FeedSection({
                   {row.symbol} · <span className="explore-sub">{row.name}</span>
                 </span>
                 <span className="explore-figures">
-                  <span>
-                    {s.explorePrice} {fmtUsd(row.priceUsd)}
+                  <span className="explore-figure">
+                    <span className="explore-figure-label">{s.explorePrice}</span>
+                    <span className="explore-figure-value">{fmtUsd(row.priceUsd)}</span>
                   </span>
-                  <span>
-                    {s.exploreMarketCap} {fmtUsd(row.marketCapUsd)}
+                  <span className="explore-figure">
+                    <span className="explore-figure-label">{s.exploreMarketCap}</span>
+                    <span className="explore-figure-value">{fmtUsd(row.marketCapUsd)}</span>
                   </span>
-                  <span>
-                    {s.exploreVolume} {fmtUsd(row.volume24hUsd)}
+                  <span className="explore-figure">
+                    <span className="explore-figure-label">{s.exploreVolume}</span>
+                    <span className="explore-figure-value">{fmtUsd(row.volume24hUsd)}</span>
                   </span>
-                  <span>
-                    {s.exploreLiquidity} {fmtUsd(row.liquidityUsd)}
+                  <span className="explore-figure">
+                    <span className="explore-figure-label">{s.exploreLiquidity}</span>
+                    <span className="explore-figure-value">{fmtUsd(row.liquidityUsd)}</span>
                   </span>
-                  <span>
-                    {s.exploreAge}{' '}
-                    {rowAgeLabel(row.oldestPairAt) ?? '—'}
+                  <span className="explore-figure">
+                    <span className="explore-figure-label">{s.exploreAge}</span>
+                    <span className="explore-figure-value">
+                      {rowAgeLabel(row.oldestPairAt) ?? '—'}
+                    </span>
                   </span>
                 </span>
                 <span className="explore-sub mono">{row.address}</span>
