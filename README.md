@@ -49,7 +49,8 @@ A token result can also be **watched**: up to ten tokens stay in
 a watched chip re-runs the check live, and if the score fell the result says
 "score dropped 81 → 60" instead of quietly changing.
 
-The second input on Check Token is optional: **compare two tokens** and bothchecks run at once, then show two dials, both verdicts and the key stats side
+The second input on Check Token is optional: **compare two tokens** and both
+checks run at once, then show two dials, both verdicts and the key stats side
 by side. Only the score and the smaller top-10 share get a "better" highlight —
 an unknown value never wins. With the second input empty the single check runs
 exactly as before.
@@ -160,6 +161,17 @@ Errors are classified before they are worded — a busy RPC says so and offers a
 a browser would, without opening it in yours: redirects are followed up to 5
 hops, 8 s timeout, **no cookies or credentials are sent**, and private/local hosts
 are refused. It answers `{ finalUrl, redirectChain, status, contentType }`.
+
+What is refused is decided on the host as the URL parser writes it: localhost and
+internal names, loopback, private and link-local IPv4 (including the cloud
+metadata address `169.254.169.254`), and every IPv4-mapped IPv6 address such as
+`::ffff:169.254.169.254`. The rule is in `src/lib/linkguard.ts`, and the Worker
+carries an identical copy; the offline self-test pins both. The limit is stated
+plainly: a public DNS name that is later pointed at a private address is not
+resolved before the fetch, because a Worker cannot resolve DNS before it fetches.
+The host is checked again on every redirect hop, so a public link that redirects
+to a private address is refused at that hop. The fetch also never carries
+credentials, so a crafted link cannot make the Worker act as the user.
 
 The client shows the address verdict first, then adds that evidence: a redirect
 to another domain, a non-200 status or a non-HTML answer each add a finding. The
