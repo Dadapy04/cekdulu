@@ -123,6 +123,7 @@ function Shell() {
           <span className="sparkle sparkle-1" aria-hidden="true" />
           <span className="sparkle sparkle-2" aria-hidden="true" />
           <span className="sparkle sparkle-3" aria-hidden="true" />
+          <span className="sparkle sparkle-4" aria-hidden="true" />
         </div>
         <p className="tagline">{s.appTagline}</p>
         <div className="header-meta">
