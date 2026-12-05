@@ -61,7 +61,14 @@ import { mergeWatch, scoreDrop, type WatchedItem } from '../src/lib/watchlist';
 import { compareRows } from '../src/lib/compare';
 import { DEMO_URL, linkCardModel, tokenCardModel, wrapText } from '../src/lib/sharecard';
 import { bestChainForAddress, chainIsScored, evmUnavailableNote } from '../src/lib/evmscan';
-import { chainLabel, isScoredChain, aggregateByToken, rowAgeLabel } from '../src/lib/namesearch';
+import {
+  chainLabel,
+  isScoredChain,
+  aggregateByToken,
+  rowAgeLabel,
+  sameAddress,
+} from '../src/lib/namesearch';
+import { isBlockedHost } from '../src/lib/linkguard';
 import {
   EVM_CHAINS,
   classifyInput,
@@ -1882,6 +1889,61 @@ check(
   aged[0]?.oldestPairAt === 1_000 && aged[0]?.pairCount === 2,
   JSON.stringify({ oldest: aged[0]?.oldestPairAt, pairs: aged[0]?.pairCount }),
 );
+
+// ---------- Token identity and address case ----------
+//
+// A Solana address is base58 and case-sensitive: two addresses that differ only
+// in letter case are two different tokens. Folding them with toLowerCase() let
+// one token's volume and liquidity count toward the other. An EVM address is hex
+// and really is the same token in any letter case, so it still folds.
+
+const caseSplit = aggregateByToken([
+  pairRow('AbCdEfGh', 'solana', 100),
+  pairRow('abcdefgh', 'solana', 50),
+]);
+check(
+  'Solana addresses that differ only in case stay two tokens',
+  caseSplit.length === 2,
+  String(caseSplit.length),
+);
+const evmCase = aggregateByToken([
+  pairRow('0xAAAA', 'base', 100),
+  pairRow('0xaaaa', 'base', 50),
+]);
+check(
+  'the same EVM address in two letter cases is one token',
+  evmCase.length === 1 && evmCase[0].liquidityUsd === 150,
+  JSON.stringify({ rows: evmCase.length, liquidity: evmCase[0]?.liquidityUsd }),
+);
+check('sameAddress ignores case for hex', sameAddress('0xAbC', '0xabc'));
+check('sameAddress keeps base58 case', !sameAddress('AbC', 'abc'));
+
+// ---------- Link fetch: refuse private and metadata addresses ----------
+//
+// The Worker follows a link on the server, so these hosts must never be fetched.
+// IPv4 written inside an IPv6 address is the case a plain dotted check misses.
+
+for (const host of [
+  'localhost',
+  '127.0.0.1',
+  '10.1.2.3',
+  '172.16.0.1',
+  '192.168.1.1',
+  '169.254.169.254',
+  '[::1]',
+  '[::ffff:127.0.0.1]',
+  '[::ffff:169.254.169.254]',
+  '[::ffff:7f00:1]',
+  '[fd00::1]',
+  '[fe80::1]',
+  'printer.local',
+  'db.internal',
+]) {
+  check(`refuses ${host}`, isBlockedHost(host));
+}
+for (const host of ['solana.com', 'airdrop-solana-free.xyz', '93.184.216.34', '[2606:4700::1111]']) {
+  check(`allows ${host}`, !isBlockedHost(host));
+}
 
 // ---------- The Learn tab ----------
 

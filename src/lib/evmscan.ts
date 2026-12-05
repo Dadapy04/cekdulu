@@ -17,6 +17,7 @@ import {
   chainLabel,
   isScoredChain,
   parseSearchRows,
+  sameAddress,
   type SearchRow,
 } from './namesearch';
 
@@ -113,7 +114,7 @@ export function marketFromPairs(
   const own = rows.filter(
     (row) =>
       row.chain.toLowerCase() === target &&
-      row.address.toLowerCase() === address.toLowerCase(),
+      sameAddress(row.address, address),
   );
   if (own.length === 0) return null;
   own.sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
@@ -299,7 +300,7 @@ async function fetchPairs(address: string): Promise<SearchRow[]> {
  *  resolves to something. Pure. */
 export function bestChainForAddress(rows: SearchRow[], address: string): string | null {
   const own = rows.filter(
-    (row) => row.address.toLowerCase() === address.toLowerCase() && row.chain !== '',
+    (row) => sameAddress(row.address, address) && row.chain !== '',
   );
   if (own.length === 0) return null;
   own.sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));

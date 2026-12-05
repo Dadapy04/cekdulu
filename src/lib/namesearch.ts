@@ -113,6 +113,21 @@ export type TokenInput =
 
 const EVM_RE = /^0x[0-9a-fA-F]{40}$/;
 
+/** The key a token is folded under. An EVM address is hex, and the same token
+ *  in any letter case, so it is lowercased. A Solana address is base58, where
+ *  letter case is part of the address, so it is kept exactly. A base58 address
+ *  never starts with "0" (that digit is not in the alphabet), so "0x" is safe
+ *  as the EVM marker. */
+export function tokenKey(address: string): string {
+  return /^0x/i.test(address) ? address.toLowerCase() : address;
+}
+
+/** True when two addresses name the same token — case-insensitive for EVM,
+ *  exact for Solana. */
+export function sameAddress(a: string, b: string): boolean {
+  return tokenKey(a) === tokenKey(b);
+}
+
 /** A number from either shape an API may answer it in, or null. */
 const num = (value: unknown): number | null => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -210,7 +225,7 @@ export function aggregateByToken(rows: SearchRow[]): SearchRow[] {
     return Math.min(a, b);
   };
   for (const row of rows) {
-    const key = row.address.toLowerCase();
+    const key = tokenKey(row.address);
     const seen = byKey.get(key);
     if (seen == null) {
       byKey.set(key, { ...row, oldestPairAt: row.pairCreatedAt, pairCount: 1 });
