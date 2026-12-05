@@ -88,10 +88,11 @@ export interface Dict {
   verdictCaution: string;
   verdictHighRisk: string;
   commonRetry: string;
-  commonLoading: string;
   commonClose: string;
-  commonCopy: string;
   commonCopied: string;
+  commonUnknown: string;
+  commonYes: string;
+  commonNo: string;
   demoLabel: string;
   recentTitle: string;
   recentClear: string;
@@ -147,6 +148,16 @@ export interface Dict {
   tokenPickerNote: string;
   tokenSavedTitle: (symbol: string, score: number) => string;
   tokenCompareTitle: string;
+  tokenModeLabel: string;
+  tokenEvmHint: string;
+  tokenNameSearchHint: (query: string) => string;
+  tokenEvmNoMarket: string;
+  tokenSearchNone: (query: string) => string;
+  tokenWatchFull: string;
+  tokenPickerTotals: (liquidity: string, volume: string) => string;
+  ageLabel: (kind: 'lessDay' | 'day' | 'days' | 'months' | 'year' | 'years', n: number) => string;
+  tokenAgeUnknown: string;
+  tokenEvmScope: string;
   // Check Token — result headings
   tokenScoreWhy: string;
   tokenBreakdownTitle: string;
@@ -159,6 +170,77 @@ export interface Dict {
   tokenCopyLink: string;
   tokenMakeContent: string;
   tokenErrorGeneric: string;
+  scoreAria: (score: number) => string;
+  tokenPriceLabel: string;
+  tokenEvmLiq: string;
+  evmHoneypot: string;
+  evmSellTax: string;
+  evmBuyTax: string;
+  evmTransferPausable: string;
+  evmOpenSource: string;
+  evmVolume24h: string;
+  tokenContract: string;
+  tokenChecked: string;
+  tokenPoolLiquidity: string;
+  tokenPairAge: string;
+  tokenDays: (n: number) => string;
+  tokenCompareNote: string;
+  tokenScoreDropped: (oldScore: number, newScore: number) => string;
+  tokenPartMint: string;
+  tokenPartFreeze: string;
+  tokenPartHolders: string;
+  tokenPartLiquidity: string;
+  tokenStatTop10: string;
+  tokenUnavailable: string;
+  tokenStatSellQuote: string;
+  tokenStatT22: string;
+  tokenT22YesFound: (found: string, penalty: number) => string;
+  tokenT22YesClean: string;
+  tokenT22No: string;
+  tokenHolderAccount: string;
+  tokenHolderShare: string;
+  tokenLeftOutNone: string;
+  tokenChipPool: string;
+  tokenChipBurn: string;
+  tokenChipExchange: string;
+  tokenVaultWarning: (dex: string) => string;
+  tokenExplaining: string;
+  tokenExplanationTitle: string;
+  tokenViewDex: string;
+  tokenHoneypotYes: string;
+  // Deeper checks
+  deepLargestGroup: string;
+  deepWallets: (n: number) => string;
+  deepOneWallet: string;
+  deepMintAuthority: string;
+  deepFirstMinter: string;
+  deepLiquidityLock: string;
+  deepLpBurned: string;
+  deepLpLocked: string;
+  deepLargestLpHolder: string;
+  deepLoading: string;
+  deepHolderGroups: string;
+  deepCreator: string;
+  deepRetry: string;
+  // Holder bar
+  holderTop1: string;
+  holderTop25: string;
+  holderTop610: string;
+  holderEveryone: string;
+  holderAria: (parts: string) => string;
+  // Sell test
+  sellTestTitle: string;
+  sellTestHintSellOnly: string;
+  sellTestHintBuySell: string;
+  sellTestBuy: (usd: string) => string;
+  sellTestNoQuote: string;
+  sellTestSell: (tokens: string, symbol: string) => string;
+  sellTestRoundTrip: string;
+  sellTestImpact: string;
+  // Next steps
+  nextStepsTitle: string;
+  nextStepsHint: string;
+  nextStepsHintBusy: string;
   // Transport-level failures (friendlyError): the advice differs per cause.
   errRateLimit: string;
   errTimeout: string;
@@ -183,6 +265,7 @@ export interface Dict {
   linkTipStart: string;
   linkTipEnd: string;
   linkRiskScore: string;
+  linkRiskAria: (score: number) => string;
   linkNoFlags: string;
   linkFindings: (n: number) => string;
   linkFlagDanger: string;
@@ -227,6 +310,8 @@ export interface Dict {
   contentTopicPlaceholder: string;
   contentTypeLabel: string;
   contentVerdictLabel: string;
+  contentKindToken: string;
+  contentKindLink: string;
   contentCreate: string;
   contentUseLastCheck: string;
   contentScriptTitle: string;
@@ -327,11 +412,58 @@ export interface Dict {
   exploreRiskiest: string;
   exploreLeaderEmpty: string;
   exploreScore: (score: number) => string;
+  // Check Wallet
+  walletTitle: string;
+  walletHint: string;
+  walletInputLabel: string;
+  walletPlaceholder: string;
+  walletChecking: string;
+  walletCheckButton: string;
+  walletDemoButton: string;
+  walletEmptyHint: string;
+  walletCheckingNote: string;
+  walletStop: string;
+  walletProgressHolding: (done: number, total: number, mint: string | null) => string;
+  walletProgressReading: string;
+  walletReadError: string;
+  walletScored: (scored: number, total: number) => string;
+  walletWeakest: (symbol: string, score: number) => string;
+  walletPriced: (total: string) => string;
+  walletPricedPartial: string;
+  walletNoScore: string;
+  walletPartial: string;
+  walletTotalNote: string;
+  walletHighRisk: string;
+  walletNotScored: string;
+  walletDrainTitle: string;
+  walletDrainNoneSuffix: string;
+  walletBadgeEmpty: string;
+  walletBadgeApproval: string;
+  walletBadgeClosable: string;
+  walletBadgeUnverified: string;
+  walletUnknownAmount: string;
+  walletWholeBalance: string;
+  walletRevokeApproval: string;
+  walletRevokeUnverified: (n: number) => string;
+  walletRevokeClosable: string;
+  walletDrainDelegate: (symbols: string) => string;
+  walletTokensHeld: string;
+  walletDelegateRow: string;
+  walletNotChecked: string;
+  walletMoreHoldings: (n: number) => string;
+  walletTapHolding: string;
+  walletPartialNote: string;
+  walletBasisValue: string;
+  walletBasisMean: string;
+  walletScoreNote: string;
+  walletCheckAgain: string;
+  walletCopySummary: string;
   // About sheet
   aboutTitle: string;
   aboutClose: string;
   aboutGotIt: string;
 }
+
 
 export const STRINGS: Record<Lang, Dict> = {
   id,
@@ -355,10 +487,11 @@ export const STRINGS: Record<Lang, Dict> = {
     verdictCaution: 'Caution',
     verdictHighRisk: 'High Risk',
     commonRetry: 'Retry',
-    commonLoading: 'Loading…',
     commonClose: 'Close',
-    commonCopy: 'Copy',
     commonCopied: 'Copied',
+    commonUnknown: 'Unknown',
+    commonYes: 'Yes',
+    commonNo: 'No',
     demoLabel: 'Demo data — not a live check',
     recentTitle: 'Recent checks',
     recentClear: 'Clear',
@@ -415,6 +548,27 @@ export const STRINGS: Record<Lang, Dict> = {
     tokenPickerNote: 'These are the matches DexScreener returned, ranked by trading volume and age: a copycat with a big pool number cannot jump ahead. If the token you mean is not here, paste its contract address.',
     tokenSavedTitle: (symbol, score) => `Check ${symbol} again — saved score ${score}`,
     tokenCompareTitle: 'Compare',
+    tokenModeLabel: 'What to check',
+    tokenEvmHint: 'EVM address — a quick honeypot and liquidity check on Ethereum, BSC, Base or Arbitrum.',
+    tokenNameSearchHint: (query) => `Name search: Check looks for “${query}” on DexScreener, across chains.`,
+    tokenEvmNoMarket: 'DexScreener has no market for this address on any chain yet, so there is nothing to check. A brand-new token may not be trading, or the address may belong to a different chain than the pool you mean.',
+    tokenSearchNone: (query) => `No token found named “${query}” on any chain — try the contract address instead.`,
+    tokenWatchFull: 'The watchlist holds ten tokens, so the oldest one was dropped.',
+    tokenPickerTotals: (liquidity, volume) => `${liquidity} total liq · ${volume} total 24h`,
+    ageLabel: (kind, n) =>
+      kind === 'lessDay'
+        ? 'less than a day old'
+        : kind === 'day'
+          ? '1 day old'
+          : kind === 'days'
+            ? `${n} days old`
+            : kind === 'months'
+              ? `${n} months old`
+              : kind === 'year'
+                ? '1 year old'
+                : `${n} years old`,
+    tokenAgeUnknown: 'age unknown',
+    tokenEvmScope: 'EVM quick check — honeypot, buy/sell tax and liquidity only. The full Solana-style checks (mint and freeze authority, holder distribution) do not apply to this chain.',
     tokenScoreWhy: 'Why this score',
     tokenBreakdownTitle: 'Score breakdown',
     tokenHoldersTitle: 'Holder distribution',
@@ -426,6 +580,77 @@ export const STRINGS: Record<Lang, Dict> = {
     tokenCopyLink: 'Copy link',
     tokenMakeContent: 'Make Content →',
     tokenErrorGeneric: 'Check failed. Please try again.',
+    scoreAria: (score) => `Score ${score} out of 100`,
+    tokenPriceLabel: 'Price',
+    tokenEvmLiq: 'Liq',
+    evmHoneypot: 'Honeypot',
+    evmSellTax: 'Sell tax',
+    evmBuyTax: 'Buy tax',
+    evmTransferPausable: 'Transfers pausable',
+    evmOpenSource: 'Open source',
+    evmVolume24h: '24h volume',
+    tokenContract: 'Contract',
+    tokenChecked: 'Checked',
+    tokenPoolLiquidity: 'Pool liquidity',
+    tokenPairAge: 'Pair age',
+    tokenDays: (n) => `${n} days`,
+    tokenCompareNote: 'A highlighted value is the better one where that is unambiguous — a higher score, or a lower top-10 share.',
+    tokenScoreDropped: (oldScore, newScore) => `Score dropped ${oldScore} → ${newScore}`,
+    tokenPartMint: 'Mint authority',
+    tokenPartFreeze: 'Freeze authority',
+    tokenPartHolders: 'Holder concentration',
+    tokenPartLiquidity: 'Liquidity & market',
+    tokenStatTop10: 'Top-10 holders',
+    tokenUnavailable: 'UNAVAILABLE',
+    tokenStatSellQuote: 'Sell quote',
+    tokenStatT22: 'Token-2022',
+    tokenT22YesFound: (found, penalty) => `Yes — ${found} (−${penalty} points)`,
+    tokenT22YesClean: 'Yes — no risky extension',
+    tokenT22No: 'No (standard SPL)',
+    tokenHolderAccount: 'Token account',
+    tokenHolderShare: 'Share',
+    tokenLeftOutNone: 'No pool vault, burned supply or exchange wallet was among the largest accounts this time.',
+    tokenChipPool: 'Pool vault',
+    tokenChipBurn: 'Burned supply',
+    tokenChipExchange: 'Exchange wallet',
+    tokenVaultWarning: (dex) => `Pool vault not derived for ${dex} yet — the top-10 count can still include the pool's own vault, so concentration may look higher than it is.`,
+    tokenExplaining: 'Writing the explanation…',
+    tokenExplanationTitle: 'Explanation',
+    tokenViewDex: 'View on DexScreener',
+    tokenHoneypotYes: 'Yes — cannot sell',
+    // Deeper checks
+    deepLargestGroup: 'Largest group',
+    deepWallets: (n) => `${n} wallets`,
+    deepOneWallet: '1 wallet',
+    deepMintAuthority: 'mint authority',
+    deepFirstMinter: 'first minter',
+    deepLiquidityLock: 'Liquidity lock',
+    deepLpBurned: 'LP burned',
+    deepLpLocked: 'LP locked (locker)',
+    deepLargestLpHolder: 'Largest LP holder',
+    deepLoading: 'Running the deeper checks… (holder groups, creator, LP lock)',
+    deepHolderGroups: 'Holder groups',
+    deepCreator: 'Creator',
+    deepRetry: 'Retry the deeper checks',
+    // Holder bar
+    holderTop1: 'Top 1',
+    holderTop25: 'Top 2–5',
+    holderTop610: 'Top 6–10',
+    holderEveryone: 'Everyone else',
+    holderAria: (parts) => `Distribution of supply: ${parts}`,
+    // Sell test
+    sellTestTitle: 'Sell test',
+    sellTestHintSellOnly: 'Read-only quotes only: no buy quote came back, so just the sell side was tested. Nothing is signed, nothing is traded.',
+    sellTestHintBuySell: 'Two read-only quotes: a small buy, then selling exactly what that buy would return. Nothing is signed, nothing is traded.',
+    sellTestBuy: (usd) => `Buy ${usd}`,
+    sellTestNoQuote: 'no quote',
+    sellTestSell: (tokens, symbol) => `Sell ${tokens} ${symbol}`,
+    sellTestRoundTrip: 'Round trip cost',
+    sellTestImpact: 'Sell price impact',
+    // Next steps
+    nextStepsTitle: 'What to check next',
+    nextStepsHint: 'Checks to make, not advice to take.',
+    nextStepsHintBusy: 'The deeper checks are still running, so this list may grow.',
     errRateLimit:
       'The RPC is busy right now (rate limit). Wait a few seconds, then press Retry — nothing is wrong with your input.',
     errTimeout:
@@ -457,6 +682,7 @@ export const STRINGS: Record<Lang, Dict> = {
     linkTipEnd:
       ' — so a mismatch between the text and the real destination gets caught.',
     linkRiskScore: 'Heuristic risk score',
+    linkRiskAria: (score) => `Risk score ${score} out of 100`,
     linkNoFlags:
       'No suspicious traits found in this address. Stay careful: only the address and its redirects were looked at — the page itself was never rendered.',
     linkFindings: (n) => `Findings (${n})`,
@@ -512,6 +738,8 @@ export const STRINGS: Record<Lang, Dict> = {
     contentTopicPlaceholder: 'Example: BONK, or a fake airdrop scam link',
     contentTypeLabel: 'Type',
     contentVerdictLabel: 'Verdict',
+    contentKindToken: 'Token',
+    contentKindLink: 'Link',
     contentCreate: 'Create Script',
     contentUseLastCheck: 'Use the last check instead',
     contentScriptTitle: 'Shorts Script',
@@ -644,6 +872,52 @@ export const STRINGS: Record<Lang, Dict> = {
     exploreRiskiest: 'Riskiest you checked',
     exploreLeaderEmpty: 'Check a token first — your safest and riskiest checks will show up here.',
     exploreScore: (score) => `Score ${score}`,
+    // Check Wallet
+    walletTitle: 'Check a Wallet',
+    walletHint: 'Paste a Solana wallet address. Every token it holds is listed, the largest five are scored with the same token check, approvals that could drain it are flagged, and the wallet gets one overall verdict.',
+    walletInputLabel: 'Wallet address',
+    walletPlaceholder: 'Example: 5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',
+    walletChecking: 'Checking…',
+    walletCheckButton: 'Check Wallet',
+    walletDemoButton: 'Demo: an example wallet',
+    walletEmptyHint: 'Paste a wallet address first.',
+    walletCheckingNote: 'The largest five tokens are checked one at a time. The first check of a wallet usually takes 10–40 seconds; a repeat within two minutes is faster.',
+    walletStop: 'Stop checking',
+    walletProgressHolding: (done, total, mint) => `Checking the largest holding ${done} of ${total}${mint != null ? ` · ${mint}` : ''}`,
+    walletProgressReading: 'Reading the wallet',
+    walletReadError: 'The wallet could not be read. Check the address and try again.',
+    walletScored: (scored, total) => `${scored} of ${total} tokens scored`,
+    walletWeakest: (symbol, score) => `Weakest holding: ${symbol} at ${score}/100.`,
+    walletPriced: (total) => `≈ ${total} priced`,
+    walletPricedPartial: ' on some holdings',
+    walletNoScore: 'No token could be scored',
+    walletPartial: 'Partial check — only the tokens read are scored',
+    walletTotalNote: 'That total covers only the holdings with a known price — the verdict itself is the plain average of the scored tokens instead.',
+    walletHighRisk: 'High risk',
+    walletNotScored: 'Not scored',
+    walletDrainTitle: 'Can someone else move these tokens?',
+    walletDrainNoneSuffix: ' A drainer needs a signature from you first.',
+    walletBadgeEmpty: 'An approval can empty it',
+    walletBadgeApproval: 'Approval active',
+    walletBadgeClosable: 'Another address can close an account',
+    walletBadgeUnverified: 'Approvals unverified',
+    walletUnknownAmount: 'unknown amount',
+    walletWholeBalance: 'whole balance',
+    walletRevokeApproval: 'An approval is how a drainer moves funds without asking you again. Open your wallet app’s connected-apps or approvals list and revoke anything you do not recognise — then move what is left to a new wallet.',
+    walletRevokeUnverified: (n) => `Approvals could not be read on ${n} token account${n === 1 ? '' : 's'}, so this is unverified, not safe. Open your wallet app’s connected-apps or approvals list and check it yourself.`,
+    walletRevokeClosable: 'No approval was found on the token accounts that were read, so the only risk here is the closable account above — open your wallet app and check it yourself.',
+    walletDrainDelegate: (symbols) => `Token-2022 Permanent Delegate on ${symbols}: a third party can move or burn this balance without any signature from you.`,
+    walletTokensHeld: 'Tokens held',
+    walletDelegateRow: 'Permanent Delegate',
+    walletNotChecked: 'not checked',
+    walletMoreHoldings: (n) => `${n} smaller holding${n === 1 ? ' is' : 's are'} not listed — every token above is listed by what it is worth, so these are the smallest ones.`,
+    walletTapHolding: 'Tap a holding to run the full token check on it.',
+    walletPartialNote: 'This verdict covers only the tokens read so far: a stopped check is not the whole wallet.',
+    walletBasisValue: 'The overall verdict is weighted by what each holding is worth.',
+    walletBasisMean: 'The overall verdict is the plain average of the scored tokens, because prices were not available.',
+    walletScoreNote: 'Each row uses the same score model as Check Token. To keep this quick, a row is scored without the sell test and RugCheck — open the token for those.',
+    walletCheckAgain: 'Check live again',
+    walletCopySummary: 'Copy summary',
     aboutTitle: 'About CheckFirst',
     aboutClose: 'Close',
     aboutGotIt: 'Got it',

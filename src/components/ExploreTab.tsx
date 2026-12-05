@@ -46,7 +46,9 @@ async function loadFeed(
   const pairsRes = await fetch(`${EXPLORE_TOKENS_URL}${addresses.join(',')}`, { signal });
   if (!pairsRes.ok) throw new Error(`pairs ${pairsRes.status}`);
   const pairsJson: unknown = await pairsRes.json();
-  const rows = exploreRowsFromPairs(pairsJson);
+  // Hand the feed's addresses over too: a token with no pairs keeps a
+  // placeholder row instead of vanishing from the feed.
+  const rows = exploreRowsFromPairs(pairsJson, addresses);
   return boosted ? orderFeedRows(rows, addresses) : sortExploreNewest(rows);
 }
 
@@ -195,16 +197,25 @@ export default function ExploreTab({
   const [newest, setNewest] = useState<FeedState>(EMPTY_FEED);
   const [refreshSeq, setRefreshSeq] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
+  // A refresh starts a new load while the old one may already have its
+  // answer in hand — aborting only stops in-flight fetches, so a stale
+  // load's late answer would overwrite the fresh feed. The generation
+  // counts loads; only the newest one may settle state.
+  const genRef = useRef(0);
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const gen = ++genRef.current;
     setBoosted(EMPTY_FEED);
     setNewest(EMPTY_FEED);
     const settle = (set: (f: FeedState) => void) => ({
-      ok: (rows: SearchRow[]) => set({ status: 'ready', rows }),
+      ok: (rows: SearchRow[]) => {
+        if (gen === genRef.current) set({ status: 'ready', rows });
+      },
       fail: (err: unknown) => {
+        if (gen !== genRef.current) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
         set({ status: 'error', rows: [] });
       },

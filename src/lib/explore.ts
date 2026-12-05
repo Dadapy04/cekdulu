@@ -9,11 +9,13 @@
 // Both feeds only hand over a chain and an address; the market numbers
 // (price, market cap, volume, age) come from the same pairs endpoint the
 // name search already uses, parsed by parseSearchRows — nothing is ever
-// invented, and a token with no pairs simply does not appear.
+// invented, and a token with no pairs keeps a placeholder row with no
+// numbers instead of vanishing silently.
 // Pure: the offline self-test checks the feed parsing and the ordering.
 
 import {
   aggregateByToken,
+  chainLabel,
   parseSearchRows,
   type SearchRow,
 } from './namesearch';
@@ -69,11 +71,16 @@ export function solanaAddresses(
 export function orderFeedRows(rows: SearchRow[], addresses: string[]): SearchRow[] {
   const folded = aggregateByToken(rows);
   const rank = new Map(addresses.map((a, i) => [a.toLowerCase(), i]));
-  return folded.sort(
-    (a, b) =>
+  const answered = (r: SearchRow): boolean => r.pairAddress !== '';
+  return folded.sort((a, b) => {
+    // A token with no pairs sorts after every answered row, even when the
+    // feed named it first — its place is a placeholder, not a result.
+    if (answered(a) !== answered(b)) return answered(a) ? -1 : 1;
+    return (
       (rank.get(a.address.toLowerCase()) ?? Number.MAX_SAFE_INTEGER) -
-      (rank.get(b.address.toLowerCase()) ?? Number.MAX_SAFE_INTEGER),
-  );
+      (rank.get(b.address.toLowerCase()) ?? Number.MAX_SAFE_INTEGER)
+    );
+  });
 }
 
 /** Newest first: the token whose oldest pair was created most recently
@@ -84,7 +91,32 @@ export function sortExploreNewest(rows: SearchRow[]): SearchRow[] {
   );
 }
 
-/** Build feed rows straight from a pairs answer. */
-export function exploreRowsFromPairs(json: unknown): SearchRow[] {
-  return aggregateByToken(parseSearchRows(json));
+/** Build feed rows straight from a pairs answer. When the feed's
+ *  requested addresses are passed too, a token the pairs call never
+ *  answered keeps a placeholder row with no numbers — the feed named it,
+ *  so it stays visible instead of vanishing silently. */
+export function exploreRowsFromPairs(json: unknown, requested: string[] = []): SearchRow[] {
+  const rows = aggregateByToken(parseSearchRows(json));
+  const seen = new Set(rows.map((r) => r.address.toLowerCase()));
+  for (const address of requested) {
+    if (seen.has(address.toLowerCase())) continue;
+    seen.add(address.toLowerCase());
+    rows.push({
+      chain: 'solana',
+      chainLabel: chainLabel('solana'),
+      dexId: '',
+      address,
+      symbol: '—',
+      name: 'No pairs found yet',
+      liquidityUsd: null,
+      volume24hUsd: null,
+      priceUsd: null,
+      marketCapUsd: null,
+      pairCreatedAt: null,
+      pairAddress: '',
+      oldestPairAt: null,
+      pairCount: 0,
+    });
+  }
+  return rows;
 }
