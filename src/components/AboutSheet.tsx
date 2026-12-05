@@ -6,6 +6,7 @@
 // code as it stands; nothing promises a depth the app does not have.
 
 import { useEffect, useRef } from 'react';
+import { useLang } from '../lib/language';
 
 export default function AboutSheet({
   open,
@@ -14,6 +15,7 @@ export default function AboutSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const { s } = useLang();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -43,13 +45,13 @@ export default function AboutSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sheet-head">
-          <h2 id="about-title">About CheckFirst</h2>
+          <h2 id="about-title">{s.aboutTitle}</h2>
           <button
             type="button"
             className="sheet-close"
             onClick={onClose}
             ref={closeRef}
-            aria-label="Close"
+            aria-label={s.aboutClose}
           >
             ×
           </button>
@@ -165,7 +167,7 @@ export default function AboutSheet({
         </p>
 
         <button type="button" className="btn" onClick={onClose}>
-          Got it
+          {s.aboutGotIt}
         </button>
       </div>
     </div>

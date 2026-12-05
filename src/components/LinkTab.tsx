@@ -14,6 +14,8 @@ import { copyText } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/share';
 import { clearRecent, loadRecent, pushRecent, type RecentItem } from '../lib/recent';
 import ScoreRing from './ScoreRing';
+import { useLang } from '../lib/language';
+import type { Dict } from '../lib/i18n';
 
 const FAKE_AIRDROP = 'https://airdrop-solana-free.xyz/claim';
 const SAFE_SITE = 'https://solana.com';
@@ -24,9 +26,9 @@ function verdictClass(v: LinkCheck['verdict']): string {
 
 /** The address check itself runs in the browser and cannot fail on the
  *  network — only an unexpected runtime error reaches this. */
-function friendlyError(err: unknown): string {
+function friendlyError(err: unknown, s: Dict): string {
   const msg = err instanceof Error ? err.message : '';
-  return msg !== '' ? msg : 'Check failed. Please try again.';
+  return msg !== '' ? msg : s.linkErrorGeneric;
 }
 
 export default function LinkTab({
@@ -39,6 +41,7 @@ export default function LinkTab({
   onResult: (check: LinkCheck) => void;
   onMakeContent: () => void;
 }) {
+  const { s } = useLang();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +152,7 @@ export default function LinkTab({
       setExplanation(exp);
     } catch (err) {
       if (runId.current !== id) return;
-      setError(friendlyError(err));
+      setError(friendlyError(err, s));
     } finally {
       if (runId.current === id) {
         setLoading(false);
@@ -187,14 +190,9 @@ export default function LinkTab({
   return (
     <div>
       <div className="card">
-        <h2>Check Link</h2>
-        <p className="hint">
-          Paste any link before you click it. The address pattern is checked here —
-          lookalike domains, shorteners, IPs, fake brand words — then the Worker fetches
-          it for its redirects, final domain and HTTP status. Not a security vendor
-          verdict.
-        </p>
-        <label htmlFor="link-input">Link</label>
+        <h2>{s.linkTitle}</h2>
+        <p className="hint">{s.linkHint}</p>
+        <label htmlFor="link-input">{s.linkInputLabel}</label>
         <textarea
           id="link-input"
           value={input}
@@ -210,7 +208,7 @@ export default function LinkTab({
               void run();
             }
           }}
-          placeholder="Example: https://airdrop-solana-free.xyz/claim"
+          placeholder={s.linkPlaceholder}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -221,31 +219,29 @@ export default function LinkTab({
           aria-busy={loading}
           onClick={() => void run()}
         >
-          {loading ? 'Checking…' : 'Check Link'}
+          {loading ? s.linkChecking : s.linkCheckButton}
         </button>
         <button className="btn secondary" disabled={loading} onClick={showDemo}>
-          Demo: an example link
+          {s.linkDemoButton}
         </button>
         <div className="btn-row">
           <button className="btn secondary" disabled={loading} onClick={() => void run(FAKE_AIRDROP)}>
-            Try: fake airdrop
+            {s.linkTryFake}
           </button>
           <button className="btn secondary" disabled={loading} onClick={() => void run(SAFE_SITE)}>
-            Try: solana.com
+            {s.linkTrySafe}
           </button>
         </div>
-        {emptyHint && <p className="warn-hint">Paste a link first.</p>}
+        {emptyHint && <p className="warn-hint">{s.linkEmptyHint}</p>}
         {error != null && <div className="error">{error}</div>}
         <p className="hint" style={{ marginTop: 12 }}>
-          Tip: if the link came from a chat or DM, also paste the display text shown with
-          it — e.g. <span className="mono">[solana.com](https://scam.xyz)</span> — so a
-          mismatch between the text and the real destination gets caught.
+          {s.linkTipStart}<span className="mono">[solana.com](https://scam.xyz)</span>{s.linkTipEnd}
         </p>
 
         {recents.length > 0 && (
           <div className="recents">
             <div className="recents-head">
-              <span>Recent checks</span>
+              <span>{s.recentTitle}</span>
               <button
                 type="button"
                 className="link-btn"
@@ -254,7 +250,7 @@ export default function LinkTab({
                   setRecents([]);
                 }}
               >
-                Clear
+                {s.recentClear}
               </button>
             </div>
             <div className="chips">
@@ -290,28 +286,27 @@ export default function LinkTab({
             <div className="score-meta">
               <div className="name host-name">{check.host}</div>
               <div className="sub">
-                <span>Heuristic risk score</span>
+                <span>{s.linkRiskScore}</span>
               </div>
               <span className={`badge ${verdictClass(check.verdict)}`}>{check.verdict}</span>
               {demo && (
-                <span className="badge neutral">Demo data — not a live check</span>
+                <span className="badge neutral">{s.demoLabel}</span>
               )}
             </div>
           </div>
 
           {check.flags.length === 0 ? (
             <p className="hint" style={{ marginTop: 14 }}>
-              No suspicious traits found in this address. Stay careful: only the address and
-              its redirects were looked at — the page itself was never rendered.
+              {s.linkNoFlags}
             </p>
           ) : (
             <>
-              <h3>Findings ({check.flags.length})</h3>
+              <h3>{s.linkFindings(check.flags.length)}</h3>
               <ul className="flags">
                 {check.flags.map((f) => (
                   <li key={f.label} className={`flag-item ${f.level}`}>
                     <span className={`flag-label ${f.level}`}>
-                      {f.level === 'high' ? 'Danger' : f.level === 'medium' ? 'Caution' : 'Note'} — {f.label}
+                      {f.level === 'high' ? s.linkFlagDanger : f.level === 'medium' ? s.linkFlagCaution : s.linkFlagNote} — {f.label}
                     </span>
                     {f.detail}
                   </li>
@@ -322,75 +317,55 @@ export default function LinkTab({
 
           {(check.drainRisk || check.verdict === 'High Risk') && (
             <>
-              <h3>How a drainer empties a wallet</h3>
+              <h3>{s.linkDrainerTitle}</h3>
               <ol className="next-steps">
                 <li className="next-step high">
-                  <span className="step-action">It gets you to connect</span>
-                  <span className="step-because">
-                    The page looks like a wallet, an airdrop or a &quot;verify&quot; step, and asks
-                    you to connect yours to continue.
-                  </span>
+                  <span className="step-action">{s.linkDrainerStep1a}</span>
+                  <span className="step-because">{s.linkDrainerStep1b}</span>
                 </li>
                 <li className="next-step high">
-                  <span className="step-action">It asks you to sign one approval</span>
-                  <span className="step-because">
-                    That single signature is permission to move your tokens. After it, nothing
-                    else is required from you.
-                  </span>
+                  <span className="step-action">{s.linkDrainerStep2a}</span>
+                  <span className="step-because">{s.linkDrainerStep2b}</span>
                 </li>
                 <li className="next-step high">
-                  <span className="step-action">It takes the balance later</span>
-                  <span className="step-because">
-                    Often days later, when the wallet looks quiet. SOL, tokens and NFTs can go in
-                    one transaction, and nobody can reverse it.
-                  </span>
+                  <span className="step-action">{s.linkDrainerStep3a}</span>
+                  <span className="step-because">{s.linkDrainerStep3b}</span>
                 </li>
               </ol>
-              <h3>What to do now</h3>
+              <h3>{s.linkDoNow}</h3>
               <ul className="reasons">
-                <li>Do not open this link. If you need the site, type its real address yourself.</li>
-                <li>
-                  Never type a recovery phrase anywhere — no app, wallet or support agent ever
-                  needs it.
-                </li>
-                <li>
-                  If you already connected: revoke that site in your wallet app&apos;s
-                  connected-apps list, then move your funds to a new wallet.
-                </li>
+                <li>{s.linkDo1}</li>
+                <li>{s.linkDo2}</li>
+                <li>{s.linkDo3}</li>
               </ul>
             </>
           )}
 
           {fetching && (
             <p className="loading" role="status">
-              Checking the live page…
+              {s.linkFetching}
             </p>
           )}
 
           {evidence != null && (
             <>
-              <h3>Live fetch</h3>
+              <h3>{s.linkLiveFetch}</h3>
               <p className="hint" style={{ marginBottom: 0 }}>
-                HTTP {evidence.status}
-                {evidence.redirectChain.length === 0
-                  ? ' · no redirects'
-                  : ` · ${evidence.redirectChain.length} redirect${evidence.redirectChain.length === 1 ? '' : 's'}`}
+                {s.linkFetchLine(evidence.status, evidence.redirectChain.length)}
                 <br />
-                Final destination: <span className="mono">{evidence.finalUrl}</span>
+                {s.linkFinalDestination} <span className="mono">{evidence.finalUrl}</span>
               </p>
             </>
           )}
 
           {fetchFailed && (
-            <p className="fetch-note">
-              Live fetch unavailable — this verdict comes from the address pattern only.
-            </p>
+            <p className="fetch-note">{s.linkFetchFailed}</p>
           )}
 
           {explanation != null ? (
             <>
               <h3>
-                Explanation{' '}
+                {s.linkExplanation}{' '}
                 <span className={`badge ${explanation.source === 'ai' ? 'ai' : 'template'}`}>
                   {explanation.source === 'ai' ? 'AI' : 'Template'}
                 </span>
@@ -403,27 +378,26 @@ export default function LinkTab({
           ) : (
             explaining && (
               <p className="loading" role="status">
-                Writing the explanation…
+                {s.linkExplaining}
               </p>
             )
           )}
 
           <p className="hint" style={{ marginTop: 14 }}>
-            Checked{' '}
-            {new Date(check.checkedAt).toLocaleTimeString('en-US', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}{' '}
-            · the page is fetched server-side for its redirects and status, never in
-            your browser.
+            {s.linkCheckedAt(
+              new Date(check.checkedAt).toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            )}
           </p>
 
           <div className="btn-row">
             <button className="btn secondary" onClick={() => void copySummary()}>
-              {copied ? 'Copied' : 'Copy summary'}
+              {copied ? s.linkCopied : s.linkCopySummary}
             </button>
             <button className="btn secondary" onClick={() => void copyShareLink()}>
-              {linkCopied ? 'Link copied' : 'Copy share link'}
+              {linkCopied ? s.linkLinkCopied : s.linkCopyLink}
             </button>
           </div>
           <button
@@ -433,15 +407,13 @@ export default function LinkTab({
               setImageFailed(!downloadShareCard(linkCardModel(check)));
             }}
           >
-            Download share image
+            {s.linkDownloadImage}
           </button>
           {imageFailed && (
-            <p className="fetch-note">
-              This browser could not draw the image. A screenshot still works.
-            </p>
+            <p className="fetch-note">{s.linkImageFailed}</p>
           )}
           <button className="btn" onClick={onMakeContent}>
-            Make Content →
+            {s.linkMakeContent}
           </button>
         </div>
       )}

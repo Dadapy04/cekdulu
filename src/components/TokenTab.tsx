@@ -33,6 +33,8 @@ import DeepChecks from './DeepChecks';
 import WalletCheck from './WalletCheck';
 import NextSteps from './NextSteps';
 import { nextSteps } from '../lib/nextsteps';
+import { useLang } from '../lib/language';
+import type { Dict } from '../lib/i18n';
 import { deepenToken, type DeepCheck } from '../lib/deep';
 import { roundTripLabel, sellStatusLabel } from '../lib/sellquote';
 import ScoreRing from './ScoreRing';
@@ -75,38 +77,38 @@ function honeypotLabel(v: boolean | null): string {
 /** Turn transport-level failures into an explanation a user can act on.
  *  Validation messages from scan.ts are already plain English and pass
  *  through untouched. */
-function friendlyError(err: unknown): string {
+function friendlyError(err: unknown, s: Dict): string {
   // What kind of failure it really is, before the wording: a busy RPC and a
   // wrong address need completely different advice.
   switch (classifyFailure(err)) {
     case 'rate-limit':
-      return 'The RPC is busy right now (rate limit). Wait a few seconds, then press Retry — nothing is wrong with your input.';
+      return s.errRateLimit;
     case 'timeout':
-      return 'The RPC took too long to answer. Your connection may be slow — press Retry.';
+      return s.errTimeout;
     case 'network':
-      return 'Could not reach the RPC at all. Check your connection or a blocker, then press Retry.';
+      return s.errNetwork;
     case 'server':
-      return 'The RPC returned a server error. Press Retry in a moment.';
+      return s.errServer;
     default:
       break;
   }
   const msg = err instanceof Error ? err.message : '';
   if (/429|rate limit|too many/i.test(msg)) {
-    return 'The data source is rate-limiting requests right now. Wait a few seconds and try again.';
+    return s.errSourceRateLimit;
   }
   if (/abort|timeout|timed out/i.test(msg)) {
-    return 'The on-chain data source took too long to answer. Check your connection and try again.';
+    return s.errSourceTimeout;
   }
   if (/HTTP 5\d\d/.test(msg)) {
-    return 'The data source returned a server error. Try again in a moment.';
+    return s.errSourceServer;
   }
   if (/HTTP 4\d\d/.test(msg)) {
-    return 'The data source rejected the request. Wait a moment and try again.';
+    return s.errSourceRejected;
   }
   if (/failed to fetch|networkerror|network error/i.test(msg)) {
-    return 'Could not reach the data source. Check your connection and try again.';
+    return s.errSourceUnreachable;
   }
-  return msg !== '' ? msg : 'Check failed. Please try again.';
+  return msg !== '' ? msg : s.tokenErrorGeneric;
 }
 
 function PartBar({ label, pts, max }: { label: string; pts: number; max: number }) {
@@ -133,6 +135,7 @@ function PartBar({ label, pts, max }: { label: string; pts: number; max: number 
 export default function TokenTab({
   autoRun,
   modeRequest,
+  checkRequest,
   onResult,
   onMakeContent,
 }: {
@@ -141,9 +144,13 @@ export default function TokenTab({
   /** A Learn link that asks for one half of this tab: "See what your wallet
    *  approved" must land on the wallet check, not on whichever half was open. */
   modeRequest?: { mode: 'token' | 'wallet'; seq: number } | null;
+  /** An Explore "Check" tap: run a real check for this address. The seq
+   *  makes a second tap for the same address work. */
+  checkRequest?: { value: string; seq: number } | null;
   onResult: (scan: TokenScan) => void;
   onMakeContent: () => void;
 }) {
+  const { s } = useLang();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +202,17 @@ export default function TokenTab({
     if (modeRequest == null) return;
     setMode(modeRequest.mode);
   }, [modeRequest]);
+
+  // An Explore "Check" tap runs a real check for that address. The seq
+  // makes a second tap for the same address work.
+  useEffect(() => {
+    if (checkRequest == null) return;
+    setMode('token');
+    setInput(checkRequest.value);
+    void run(checkRequest.value);
+    // run is a stable function declaration; the request itself is the dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkRequest]);
 
   // The picker renders below the form, so on a phone it can land off-screen:
   // the tap that opened it would look like it did nothing.
@@ -341,7 +359,7 @@ export default function TokenTab({
     } catch (err) {
       // A cancelled run belongs to whoever replaced it: say nothing.
       if (isAbort(err) || runId.current !== id) return;
-      setError(friendlyError(err));
+      setError(friendlyError(err, s));
     } finally {
       if (runId.current === id) {
         setLoading(false);
@@ -457,7 +475,7 @@ export default function TokenTab({
       setPair({ a, b });
     } catch (err) {
       if (compareId.current !== id) return;
-      setCompareError(friendlyError(err));
+      setCompareError(friendlyError(err, s));
     } finally {
       if (compareId.current === id) setCompareBusy(false);
     }
@@ -497,7 +515,7 @@ export default function TokenTab({
       setEvm(result);
     } catch (err) {
       if (runId.current !== id) return;
-      setError(friendlyError(err));
+      setError(friendlyError(err, s));
     } finally {
       if (runId.current === id) {
         setLoading(false);
@@ -544,7 +562,7 @@ export default function TokenTab({
       setPicker({ query, options: pick.options });
     } catch (err) {
       if (runId.current !== id) return;
-      setError(friendlyError(err));
+      setError(friendlyError(err, s));
     } finally {
       if (runId.current === id) {
         setLoading(false);
@@ -636,7 +654,7 @@ export default function TokenTab({
           aria-pressed={mode === 'token'}
           onClick={() => setMode('token')}
         >
-          Check a token
+          {s.tokenModeToken}
         </button>
         <button
           type="button"
@@ -644,7 +662,7 @@ export default function TokenTab({
           aria-pressed={mode === 'wallet'}
           onClick={() => setMode('wallet')}
         >
-          Check a wallet
+          {s.tokenModeWallet}
         </button>
       </div>
 
@@ -660,13 +678,9 @@ export default function TokenTab({
       </div>
 
       <div className="card" hidden={mode === 'wallet'}>
-        <h2>Check a Token</h2>
-        <p className="hint">
-          Paste a token name, a ticker, a Solana mint, or an EVM contract (0x…) — try
-          BONK. A name is looked up on DexScreener; an EVM token gets a quick
-          honeypot, tax and liquidity check. No fake scores.
-        </p>
-        <label htmlFor="mint-input">Token name, symbol, or contract address</label>
+        <h2>{s.tokenTitle}</h2>
+        <p className="hint">{s.tokenHint}</p>
+        <label htmlFor="mint-input">{s.tokenInputLabel}</label>
         <input
           id="mint-input"
           type="text"
@@ -681,7 +695,7 @@ export default function TokenTab({
             if (e.key !== 'Enter' || e.nativeEvent.isComposing || loading) return;
             void run(input);
           }}
-          placeholder="Token name, symbol, or address — try BONK"
+          placeholder={s.tokenPlaceholder}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -701,25 +715,25 @@ export default function TokenTab({
               setEmptyHint(false);
             }}
           >
-            Clear the box
+            {s.tokenClearBox}
           </button>
         )}
         {suggestions.length > 0 && (
           <div className="chips" style={{ marginTop: 8 }}>
-            {suggestions.map((s) => (
+            {suggestions.map((sug) => (
               <button
-                key={s.symbol}
+                key={sug.symbol}
                 type="button"
                 className="chip chip-btn"
                 disabled={loading}
                 onClick={() => {
-                  setInput(s.address);
-                  void run(s.address);
+                  setInput(sug.address);
+                  void run(sug.address);
                 }}
-                title={`${s.name} on ${s.chain}`}
+                title={`${sug.name} on ${sug.chain}`}
               >
                 <span className="chip-label">
-                  {s.symbol} · {s.chain}
+                  {sug.symbol} · {sug.chain}
                 </span>
               </button>
             ))}
@@ -731,20 +745,20 @@ export default function TokenTab({
           aria-busy={loading}
           onClick={() => void run(input)}
         >
-          {loading ? 'Checking…' : 'Check Token'}
+          {loading ? s.tokenChecking : s.tokenCheckButton}
         </button>
         <div className="btn-row">
           <button className="btn secondary" disabled={loading} onClick={() => void run(BONK)}>
-            Try: BONK
+            {s.tokenTryBonk}
           </button>
           <button className="btn secondary" disabled={loading} onClick={() => void run(PYUSD)}>
-            Try: PYUSD
+            {s.tokenTryPyusd}
           </button>
         </div>
         <button className="btn secondary" disabled={loading} onClick={showDemo}>
-          Demo: an example result
+          {s.tokenDemoButton}
         </button>
-        <label htmlFor="compare-input">Compare with (optional)</label>
+        <label htmlFor="compare-input">{s.tokenCompareLabel}</label>
         <input
           id="compare-input"
           type="text"
@@ -753,7 +767,7 @@ export default function TokenTab({
             setCompareInput(e.target.value);
             if (compareHint) setCompareHint(false);
           }}
-          placeholder="A second mint address"
+          placeholder={s.tokenComparePlaceholder}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
@@ -764,13 +778,13 @@ export default function TokenTab({
           aria-busy={compareBusy}
           onClick={() => void compare()}
         >
-          {compareBusy ? 'Comparing…' : 'Compare two tokens'}
+          {compareBusy ? s.tokenComparing : s.tokenCompareButton}
         </button>
         {compareHint && (
-          <p className="warn-hint">Fill in both mint addresses to compare them.</p>
+          <p className="warn-hint">{s.tokenCompareHint}</p>
         )}
         {compareError != null && <div className="error">{compareError}</div>}
-        {emptyHint && <p className="warn-hint">Paste a mint address or a token link first.</p>}
+        {emptyHint && <p className="warn-hint">{s.tokenEmptyHint}</p>}
         {hint != null && hint.kind !== 'empty' && (
           <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
             {hint.hint}
@@ -785,7 +799,7 @@ export default function TokenTab({
                 disabled={loading}
                 onClick={() => void run(input, { fresh: true })}
               >
-                Retry
+                {s.commonRetry}
               </button>
             </div>
           </div>
@@ -793,17 +807,17 @@ export default function TokenTab({
         {loading && (
           <p className="loading" role="status">
             {evmBusy
-              ? 'Running the EVM quick check… (honeypot, buy/sell tax, liquidity)'
+              ? s.tokenLoadingEvm
               : searchBusy
-                ? 'Searching DexScreener for that token name…'
-                : 'Fetching on-chain data… (mint, holders, liquidity, market)'}
+                ? s.tokenLoadingSearch
+                : s.tokenLoadingChain}
           </p>
         )}
 
         {watched.length > 0 && (
           <div className="recents">
             <div className="recents-head">
-              <span>Watched</span>
+              <span>{s.tokenWatched}</span>
               <span>
                 {watched.length}/10
               </span>
@@ -816,11 +830,11 @@ export default function TokenTab({
                   className="chip chip-btn"
                   disabled={loading}
                   onClick={() => void run(w.mint)}
-                  title={`Check ${w.symbol} again — saved score ${w.score}`}
+                  title={s.tokenSavedTitle(w.symbol, w.score)}
                 >
                   <span className={`dot ${verdictClass(w.verdict as Verdict)}`} aria-hidden="true" />
                   <span className="chip-label">
-                    {w.symbol} · saved {w.score}
+                    {w.symbol} · {s.tokenSavedScore(w.score)}
                   </span>
                 </button>
               ))}
@@ -831,7 +845,7 @@ export default function TokenTab({
         {recents.length > 0 && (
           <div className="recents">
             <div className="recents-head">
-              <span>Recent checks</span>
+              <span>{s.recentTitle}</span>
               <button
                 type="button"
                 className="link-btn"
@@ -840,7 +854,7 @@ export default function TokenTab({
                   setRecents([]);
                 }}
               >
-                Clear
+                {s.recentClear}
               </button>
             </div>
             <div className="chips">
@@ -864,16 +878,9 @@ export default function TokenTab({
 
       {mode === 'token' && picker != null && (
         <div className="card" aria-live="polite" ref={pickerRef}>
-          <h2>Which token?</h2>
-          <p className="hint">
-            “{picker.query}” matches more than one token. Tap the one you mean —
-            nothing is checked until you pick.
-          </p>
-          <p className="hint">
-            These are the matches DexScreener returned, ranked by trading volume and
-            age: a copycat with a big pool number cannot jump ahead. If the token you
-            mean is not here, paste its contract address.
-          </p>
+          <h2>{s.tokenPickerTitle}</h2>
+          <p className="hint">{s.tokenPickerIntro(picker.query)}</p>
+          <p className="hint">{s.tokenPickerNote}</p>
           {picker.options.map((option) => (
             <button
               key={`${option.chain}:${option.address}`}
@@ -917,7 +924,7 @@ export default function TokenTab({
       {mode === 'token' && evm != null && (
         <div className="card result" aria-live="polite">
           <h2>
-            EVM quick check <span className="badge neutral">{evmChainLabel}</span>
+            {s.tokenEvmTitle} <span className="badge neutral">{evmChainLabel}</span>
           </h2>
           <p className="hint">{EVM_SCOPE_NOTE}</p>
           {evm.kind === 'check' ? (
@@ -939,7 +946,7 @@ export default function TokenTab({
                   </span>
                 </div>
               </div>
-              <h3>Quick-check facts</h3>
+              <h3>{s.tokenEvmFacts}</h3>
               <div className="stat-grid">
                 <div className="stat">
                   <div className="k">Honeypot</div>
@@ -966,7 +973,7 @@ export default function TokenTab({
                   <div className="v">{fmtUsd(evm.check.market.volume24hUsd)}</div>
                 </div>
               </div>
-              <h3>Why this score</h3>
+              <h3>{s.tokenScoreWhy}</h3>
               <ul className="reasons">
                 {evm.check.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
@@ -1069,10 +1076,10 @@ export default function TokenTab({
               </div>
               <span className={`badge ${verdictClass(scan.verdict)}`}>{scan.verdict}</span>
               {scan.capped && (
-                <span className="badge neutral">Capped at 79 — holders unverified</span>
+                <span className="badge neutral">{s.tokenCapped}</span>
               )}
               {demo && (
-                <span className="badge neutral">Demo data — not a live check</span>
+                <span className="badge neutral">{s.demoLabel}</span>
               )}
               {drop > 0 && (
                 <span className="badge risk">
@@ -1082,7 +1089,7 @@ export default function TokenTab({
             </div>
           </div>
 
-          <h3>Score breakdown</h3>
+          <h3>{s.tokenBreakdownTitle}</h3>
           <div className="breakdown">
             <PartBar label="Mint authority" pts={scan.parts.mint} max={20} />
             <PartBar label="Freeze authority" pts={scan.parts.freeze} max={20} />
@@ -1092,7 +1099,7 @@ export default function TokenTab({
 
           {scan.top10SharePct != null && (
             <>
-              <h3>Holder distribution</h3>
+              <h3>{s.tokenHoldersTitle}</h3>
               <HolderBar
                 top1={scan.top1SharePct}
                 top5={top5SharePct}
@@ -1157,7 +1164,7 @@ export default function TokenTab({
 
           {scan.topHolders.length > 0 && (
             <>
-              <h3>Top 5 holders</h3>
+              <h3>{s.tokenTopHolders}</h3>
               <div className="holder-row holder-head">
                 <span>Token account</span>
                 <span>Share</span>
@@ -1170,7 +1177,7 @@ export default function TokenTab({
                   <span>{fmtPct(h.sharePct)}</span>
                 </div>
               ))}
-              <h3>Left out of the count</h3>
+              <h3>{s.tokenLeftOut}</h3>
               {leftOut === 0 ? (
                 <p className="hint" style={{ marginBottom: 0 }}>
                   No pool vault, burned supply or exchange wallet was among the largest
@@ -1197,7 +1204,7 @@ export default function TokenTab({
 
           {scan.rugcheck != null && scan.rugcheck.riskNames.length > 0 && (
             <>
-              <h3>RugCheck</h3>
+              <h3>{s.tokenRugCheck}</h3>
               <p className="hint" style={{ marginBottom: 4 }}>
                 {scan.rugcheck.riskNames.slice(0, 5).join(' · ')}
                 {scan.rugcheck.lockerPct != null ? ` · LP locked ${scan.rugcheck.lockerPct.toFixed(0)}%` : ''}
@@ -1205,7 +1212,7 @@ export default function TokenTab({
             </>
           )}
 
-          <h3>Why this score</h3>
+          <h3>{s.tokenScoreWhy}</h3>
           <ul className="reasons">
             {scan.reasons.map((r) => (
               <li key={r}>{r}</li>
@@ -1253,10 +1260,10 @@ export default function TokenTab({
 
           <div className="btn-row">
             <button className="btn secondary" onClick={() => void copySummary()}>
-              {copied ? 'Copied' : 'Copy summary'}
+              {copied ? s.commonCopied : s.tokenCopySummary}
             </button>
             <button className="btn secondary" onClick={() => void copyShareLink()}>
-              {linkCopied ? 'Link copied' : 'Copy share link'}
+              {linkCopied ? s.linkLinkCopied : s.tokenCopyLink}
             </button>
           </div>
           <button
@@ -1266,12 +1273,10 @@ export default function TokenTab({
               setImageFailed(!downloadShareCard(tokenCardModel(scan)));
             }}
           >
-            Download share image
+            {s.tokenDownloadImage}
           </button>
           {imageFailed && (
-            <p className="fetch-note">
-              This browser could not draw the image. A screenshot still works.
-            </p>
+            <p className="fetch-note">{s.tokenImageFailed}</p>
           )}
           <div className="btn-row">
             <button
@@ -1280,20 +1285,20 @@ export default function TokenTab({
               aria-busy={loading}
               onClick={() => void run(scan.mint, { fresh: true })}
             >
-              {loading ? 'Checking…' : 'Check it again'}
+              {loading ? s.tokenChecking : s.tokenCheckAgain}
             </button>
             <button className="btn secondary" onClick={toggleWatch}>
-              {savedScore != null ? 'Stop watching' : 'Watch this token'}
+              {savedScore != null ? s.tokenUnwatch : s.tokenWatch}
             </button>
           </div>
           {drop > 0 && (
             <button className="btn secondary" onClick={updateSavedScore}>
-              Save the new score ({scan.score}) as the baseline
+              {s.tokenSaveBaseline(scan.score)}
             </button>
           )}
           {watchNote != null && <p className="fetch-note">{watchNote}</p>}
           <button className="btn" onClick={onMakeContent}>
-            Make Content →
+            {s.tokenMakeContent}
           </button>
         </div>
       )}
@@ -1304,7 +1309,7 @@ export default function TokenTab({
           open={chartOpen}
           onToggle={(e) => setChartOpen(e.currentTarget.open)}
         >
-          <summary>Price chart</summary>
+          <summary>{s.tokenChartTitle}</summary>
           <div className="chart-body">
             {chartOpen ? (
               <iframe
@@ -1315,8 +1320,7 @@ export default function TokenTab({
               />
             ) : (
               <p className="hint" style={{ marginBottom: 0 }}>
-                Open to load the live DexScreener chart for this pair. It is a
-                third-party embed from dexscreener.com.
+                {s.tokenChartHint}
               </p>
             )}
           </div>
@@ -1324,38 +1328,28 @@ export default function TokenTab({
       )}
 
       <details className="card how" hidden={mode === 'wallet'}>
-        <summary>How the score works</summary>
+        <summary>{s.tokenHowTitle}</summary>
         <div className="how-body">
-          <p className="hint">
-            100 points, computed in your browser from live on-chain data. No fake scores:
-            if a fetch fails you see an error, never an invented number.
-          </p>
+          <p className="hint">{s.tokenHowIntro}</p>
           <ul className="reasons">
             <li>
-              <strong>Mint authority revoked — 20.</strong> The developer can no longer print
-              new tokens.
+              <strong>{s.tokenHowMintTitle}</strong> {s.tokenHowMintBody}
             </li>
             <li>
-              <strong>Freeze authority revoked — 20.</strong> Holder balances cannot be frozen.
+              <strong>{s.tokenHowFreezeTitle}</strong> {s.tokenHowFreezeBody}
             </li>
             <li>
-              <strong>Holder concentration — up to 30.</strong> Top-10 wallets under 20% of
-              supply scores 30; 70% or more scores 0. Pool vaults, burned tokens and exchange
-              wallets are not counted.
+              <strong>{s.tokenHowHoldersTitle}</strong> {s.tokenHowHoldersBody}
             </li>
             <li>
-              <strong>Liquidity &amp; market — up to 30.</strong> Pool liquidity (15), pair age
-              (8) and 24h volume (7).
+              <strong>{s.tokenHowLiquidityTitle}</strong> {s.tokenHowLiquidityBody}
             </li>
             <li>
-              <strong>Token-2022 penalty — up to −35.</strong> Permanent Delegate, Transfer Fee
-              and Transfer Hook extensions.
+              <strong>{s.tokenHowT22Title}</strong> {s.tokenHowT22Body}
             </li>
           </ul>
           <p className="hint" style={{ marginBottom: 0 }}>
-            Safe is 80 and up, Caution 50–79, High Risk below 50. If holder data cannot be
-            read, holders score a neutral 15/30 and the total is capped at 79, so a token is
-            never labelled Safe while its distribution is unverified.
+            {s.tokenHowVerdicts}
           </p>
         </div>
       </details>
